@@ -5,7 +5,7 @@ import {
   Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Check, ChevronDown,
   CircleHelp, ClipboardCheck, Code2, Copy, Database, FileText, FolderKanban,
   Gauge, Github, LayoutDashboard, Lightbulb, MessageSquare, Plus, Search,
-  Send, Settings, ShieldCheck, Sparkles, Trash2, Upload, WandSparkles, X
+  Send, Settings, ShieldCheck, Sparkles, Trash2, Upload, WandSparkles, X, Users, Radio, PauseCircle, PlayCircle
 } from 'lucide-react'
 
 type AgentId = 'chatgpt' | 'perplexity' | 'gemini' | 'claude'
@@ -15,6 +15,7 @@ type Task = { id: string; projectId: string; title: string; agent: AgentId; stat
 type Memory = { id: string; projectId: string; type: 'Fact' | 'Decision' | 'Preference'; title: string; content: string; createdAt: string }
 type Audit = { id: string; projectId: string; repo: string; summary: string; findings: string; proposal: string; status: 'Draft' | 'Ready for review' | 'Reviewed'; createdAt: string }
 type Data = { projects: Project[]; tasks: Task[]; memories: Memory[]; audits: Audit[]; budget: Record<AgentId, { limit: number; used: number }> }
+type ChatMessage = { id: string; user_id: string; project_id: string; sender_type: 'user' | 'manager' | 'agent'; sender_name: string; agent_id: AgentId | null; content: string; created_at: string }
 
 const STORAGE_KEY = 'sayed-ai-team-v1-data'
 const agents: { id: AgentId; name: string; role: string; color: string; initials: string; prompt: string }[] = [
@@ -200,7 +201,7 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
       <div className="content">
         {page === 'Overview' && <Overview data={data} project={currentProject} tasks={projectTasks} memories={projectMemories.length} audits={projectAudits.length} completed={completed} onNavigate={setPage} onNewTask={() => setModal('task')} onNewProject={() => setModal('project')} />}
         {page === 'Projects' && <Projects data={data} active={activeProject} onSelect={setActiveProject} onCreate={() => setModal('project')} onDelete={removeProject}/>}
-        {page === 'AI Workspace' && <Workspace tasks={projectTasks} selected={selected} onSelect={setSelectedTask} onNew={() => setModal('task')} onPatch={patchTask} onCopy={copy}/>}
+        {page === 'AI Workspace' && <Workspace tasks={projectTasks} selected={selected} onSelect={setSelectedTask} onNew={() => setModal('task')} onPatch={patchTask} onCopy={copy}/> }\n        {page === 'AI Team Room' && <GroupChat userId={userId} projectId={effectiveProjectId} projectName={currentProject?.name ?? 'Project'} memories={projectMemories} onToast={setToast}/>}
         {page === 'Shared Memory' && <MemoryPage memories={projectMemories} onNew={() => setModal('memory')} onDelete={(mid: string) => update(d => ({ ...d, memories: d.memories.filter(m => m.id !== mid) }))}/>}
         {page === 'GitHub Audit' && <AuditPage audits={projectAudits} project={currentProject} onNew={() => setModal('audit')} onUpdate={(aid: string, status: Audit['status']) => update(d => ({ ...d, audits: d.audits.map(a => a.id === aid ? { ...a, status } : a) }))}/>}
         {page === 'Usage & Budget' && <BudgetPage budget={data.budget} onChange={(agentId: AgentId, field: 'limit' | 'used', value: number) => update(d => ({ ...d, budget: { ...d.budget, [agentId]: { ...d.budget[agentId], [field]: value } } }))}/>}
@@ -321,6 +322,119 @@ function Workspace({tasks, selected, onSelect, onNew, onPatch, onCopy}: any) {
     </div>
     <div className="notice"><Lightbulb size={18}/><div><b>Manual handoff is intentional in v1</b><p>This avoids API costs. The app prepares prompts and stores responses; you use each AI's own website for the actual conversation.</p></div></div>
   </>
+}
+
+
+function GroupChat({ userId, projectId, projectName, memories, onToast }: { userId: string; projectId: string; projectName: string; memories: Memory[]; onToast: (message: string) => void }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [draft, setDraft] = useState('')
+  const [agentId, setAgentId] = useState<AgentId>('chatgpt')
+  const [reply, setReply] = useState('')
+  const [loading, setLoading] = useState(true)
+  const bottomRef = useRef<HTMLDivElement>(null)
+
+  const loadMessages = async () => {
+    if (!supabase || !projectId) return
+    const { data, error } = await supabase.from('ai_chat_messages').select('*').eq('user_id', userId).eq('project_id', projectId).order('created_at', { ascending: true }).limit(500)
+    if (error) { onToast(`Could not load team chat: ${error.message}`); setLoading(false); return }
+    setMessages((data ?? []) as ChatMessage[])
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    setLoading(true)
+    setMessages([])
+    void loadMessages()
+    if (!supabase || !projectId) return
+    const channel = supabase.channel(`team-room-${userId}-${projectId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ai_chat_messages', filter: `user_id=eq.${userId}` }, payload => {
+        if (payload.eventType === 'DELETE') {
+          const oldMessage = payload.old as Partial<ChatMessage>
+          if (oldMessage?.id) setMessages(current => current.filter(m => m.id !== oldMessage.id))
+          return
+        }
+        const next = payload.new as ChatMessage
+        if (next?.project_id === projectId) {
+          setMessages(current => current.some(m => m.id === next.id) ? current : [...current, next])
+        }
+      }).subscribe()
+    return () => { void supabase?.removeChannel(channel) }
+  }, [userId, projectId])
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages.length])
+
+  const post = async (sender_type: ChatMessage['sender_type'], sender_name: string, content: string, member: AgentId | null = null) => {
+    if (!supabase || !content.trim()) return
+    const { error } = await supabase.from('ai_chat_messages').insert({
+      user_id: userId, project_id: projectId, sender_type, sender_name,
+      agent_id: member, content: content.trim()
+    })
+    if (error) onToast(`Message could not be saved: ${error.message}`)
+  }
+
+  const sendUserMessage = async () => {
+    const value = draft.trim()
+    if (!value || !supabase) return
+    setDraft('')
+    await post('user', 'You', value)
+    await post('manager', 'Sayed AI Manager', `নতুন নির্দেশনা পেয়েছি। প্রথমে ${agent(agentId).name}-কে কাজটি দেব। উত্তর পাওয়ার পর সেটি এখানে যোগ করলে পরবর্তী AI-কে পাঠানোর জন্য প্রস্তুত করব।`)
+  }
+
+  const contextFor = () => {
+    const recent = messages.slice(-12).map(m => `${m.sender_name}: ${m.content}`).join('\n\n')
+    const memory = memories.map(m => `${m.type}: ${m.title} — ${m.content}`).join('\n')
+    return `${agent(agentId).prompt}\n\nPROJECT: ${projectName}\n\nSHARED PROJECT MEMORY:\n${memory || 'No saved memory.'}\n\nRECENT TEAM ROOM CONVERSATION:\n${recent || 'No previous messages.'}\n\nYour turn: respond to the latest user instruction. Consider previous AI messages, identify agreements and disagreements, and give a useful answer. Do not claim external actions were performed.`
+  }
+
+  const submitAgentReply = async () => {
+    if (!reply.trim()) return
+    await post('agent', agent(agentId).name, reply, agentId)
+    setReply('')
+    await post('manager', 'Sayed AI Manager', `${agent(agentId).name}-এর উত্তর Team Room-এ যোগ হয়েছে। এখন চাইলে অন্য AI Member নির্বাচন করে তার কাছে আগের আলোচনা পাঠাতে পারো।`)
+  }
+
+  const clearRoom = async () => {
+    if (!supabase || !confirm('এই Project-এর Team Room-এর সব message মুছে ফেলতে চাও?')) return
+    const { error } = await supabase.from('ai_chat_messages').delete().eq('user_id', userId).eq('project_id', projectId)
+    if (error) onToast(`Could not clear chat: ${error.message}`)
+    else { setMessages([]); onToast('Team Room cleared') }
+  }
+
+  return <div className="team-room">
+    <PageHeading eyebrow="ONE ROOM · FOUR SPECIALISTS · HUMAN CONTROL" title="AI Team Room" desc="একটি Group Chat-এ আলোচনা সাজাও, AI-দের পালাক্রমে যুক্ত করো এবং উত্তর Live দেখো." action={<button className="secondary-button" onClick={clearRoom}><Trash2 size={14}/> Clear room</button>}/>
+    <div className="team-room-layout">
+      <section className="team-chat-panel">
+        <div className="team-room-top"><div><div className="live-label"><span/> LIVE SYNC · {projectName}</div><b>Team conversation</b></div><span className="room-count">{messages.length} messages</span></div>
+        <div className="team-messages">
+          {loading ? <div className="empty-state"><Radio size={25}/><p>Loading conversation…</p></div> : messages.length === 0 ? <div className="empty-state"><Users size={28}/><b>Start your team discussion</b><p>তোমার নির্দেশনা লিখে পাঠাও। Manager পরবর্তী ধাপ সাজিয়ে দেবে।</p></div> : messages.map(message => {
+            const member = message.agent_id ? agent(message.agent_id) : null
+            return <article className={`team-message ${message.sender_type}`} key={message.id}>
+              <div className="team-message-avatar" style={member ? { '--agent-color': member.color } as React.CSSProperties : undefined}>{message.sender_type === 'user' ? 'S' : member?.initials ?? 'M'}</div>
+              <div className="team-message-body"><div className="team-message-meta"><b>{message.sender_name}</b><time>{new Date(message.created_at).toLocaleString()}</time></div><p>{message.content}</p></div>
+            </article>
+          })}
+          <div ref={bottomRef}/>
+        </div>
+        <div className="team-compose">
+          <textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder="তোমার নির্দেশনা বা প্রশ্ন লিখো…" rows={3} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void sendUserMessage() }}/>
+          <div className="team-compose-bottom"><small>Ctrl + Enter to send · Messages sync through Supabase</small><button className="primary-button" onClick={() => void sendUserMessage()} disabled={!draft.trim()}><Send size={14}/> Send to team</button></div>
+        </div>
+      </section>
+      <aside className="team-control-panel">
+        <div className="panel-heading"><b>Team Manager</b><span className="status-pill"><span/> Ready</span></div>
+        <div className="manager-card"><div className="manager-orb"><Bot size={24}/></div><b>Sayed AI Manager</b><p>Coordinates the discussion and prepares context for the next specialist. Actual provider replies are added through approved API or manual handoff.</p></div>
+        <label className="team-field-label">NEXT AI MEMBER</label>
+        <select className="team-select" value={agentId} onChange={e => setAgentId(e.target.value as AgentId)}>{agents.map(a => <option key={a.id} value={a.id}>{a.name} — {a.role}</option>)}</select>
+        <button className="secondary-button full-button" onClick={() => void navigator.clipboard.writeText(contextFor()).then(() => onToast(`${agent(agentId).name} handoff prompt copied`))}><Copy size={14}/> Copy conversation to {agent(agentId).name}</button>
+        <div className="team-handoff-note"><Lightbulb size={16}/><p>Prompt-টি সংশ্লিষ্ট AI-এর নিজস্ব ওয়েবসাইটে paste করো। তার উত্তর নিচে paste করে Group Chat-এ যোগ করো।</p></div>
+        <label className="team-field-label">PASTE {agent(agentId).name.toUpperCase()} RESPONSE</label>
+        <textarea className="team-reply-input" value={reply} onChange={e => setReply(e.target.value)} placeholder="AI-এর উত্তর এখানে paste করো…"/>
+        <button className="primary-button full-button" onClick={() => void submitAgentReply()} disabled={!reply.trim()}><MessageSquare size={14}/> Add AI reply to room</button>
+        <div className="team-member-list"><b>Team members</b>{agents.map(a => <button key={a.id} className={`team-member ${agentId === a.id ? 'chosen' : ''}`} onClick={() => setAgentId(a.id)}><span style={{ '--agent-color': a.color } as React.CSSProperties}>{a.initials}</span><div><b>{a.name}</b><small>{a.role}</small></div><ArrowRight size={13}/></button>)}</div>
+        <div className="notice"><ShieldCheck size={17}/><div><b>Human-controlled handoff</b><p>Gmail login দিয়ে AI website-এর private chat auto-read বা auto-control করা হয় না। API ছাড়া উত্তর manual paste করতে হবে।</p></div></div>
+      </aside>
+    </div>
+  </div>
 }
 
 function MemoryPage({memories, onNew, onDelete}: any) {

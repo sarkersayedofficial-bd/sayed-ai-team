@@ -7,3 +7,55 @@
 
 /* Cloud auth and sync additions */
 .sync-error{color:#ffaaaa!important}.sync-error span{background:#ff7777!important;box-shadow:0 0 0 4px #ff77771a!important}.account-email{font-size:9px;color:#929daf;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.signout-button{height:31px;padding:0 10px;font-size:9px}.auth-loading,.auth-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#302b50 0,transparent 42%),#0d1018}.auth-loading{color:#c4bbff;font-size:13px}.auth-card{width:min(460px,100%);padding:30px;border:1px solid #353a50;border-radius:18px;background:#151a26;box-shadow:0 24px 90px #0006}.auth-mark{height:43px;width:43px;display:grid;place-items:center;margin-bottom:22px}.auth-card h1{font:600 29px 'Space Grotesk';letter-spacing:-1px;margin:9px 0}.auth-card>p{font-size:11px;line-height:1.7;color:#9da8ba;margin:0 0 20px}.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#101520;padding:4px;border-radius:9px;margin-bottom:18px}.auth-tabs button{height:34px;border:0;border-radius:7px;background:transparent;color:#929db0;font-size:10px}.auth-tabs button.selected{background:#2a2b42;color:#d2caff}.auth-submit{width:100%;margin-top:12px}.auth-submit:disabled{opacity:.65;cursor:wait}.auth-error,.auth-info{font-size:9px;line-height:1.6;padding:10px;border-radius:8px;margin:10px 0}.auth-error{background:#3b242a;color:#ffb4ba;border:1px solid #67343d}.auth-info{background:#1d352d;color:#a9e2c1;border:1px solid #315744}.auth-foot{border-top:1px solid #293142;padding-top:15px;margin-top:19px;display:flex;align-items:center;gap:7px;color:#8dbca0;font-size:9px}.auth-card ol{padding-left:18px;color:#aeb7c7;font-size:10px;line-height:1.9}.auth-card code{color:#c8bcff;background:#24243a;padding:2px 4px;border-radius:4px}.auth-card .auth-info{margin-top:15px}@media(max-width:760px){.account-email{display:none}.signout-button{height:28px;padding:0 8px}.auth-card{padding:22px}}
+
+
+/* AI Team Room — unified manual-handoff group chat */
+.team-room-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(290px,.85fr);gap:15px;align-items:start}
+.team-chat-panel,.team-control-panel{border:1px solid #293142;background:#151a26;border-radius:13px;overflow:hidden;min-width:0}
+.team-room-top{min-height:70px;padding:14px 17px;border-bottom:1px solid #293142;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.team-room-top>b{display:block;font:600 15px 'Space Grotesk';margin-top:6px}
+.room-count{font-size:9px;color:#929bad}
+.team-messages{height:490px;overflow:auto;padding:17px;display:flex;flex-direction:column;gap:18px}
+.team-message{display:flex;gap:10px;max-width:94%;align-items:flex-start}
+.team-message.user{align-self:flex-end;flex-direction:row-reverse}
+.team-message-avatar{height:31px;width:31px;flex:0 0 31px;border-radius:10px;display:grid;place-items:center;background:#2a3041;color:#c8bdff;font:700 11px 'Space Grotesk';border:1px solid #4a456c}
+.team-message.agent .team-message-avatar{color:var(--agent-color);border-color:var(--agent-color);background:color-mix(in srgb,var(--agent-color),transparent 91%)}
+.team-message.manager .team-message-avatar{background:#282641;color:#c3b8ff}
+.team-message-body{min-width:0;background:#1c2230;border:1px solid #2d3546;border-radius:4px 12px 12px 12px;padding:10px 12px}
+.team-message.user .team-message-body{background:#292641;border-color:#49416f;border-radius:12px 4px 12px 12px}
+.team-message-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.team-message-meta b{font-size:10px;color:#e9ebf4}
+.team-message-meta time{font-size:8px;color:#7f899d}
+.team-message-body p{font-size:11px;line-height:1.7;color:#d2d7e3;white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0 0}
+.team-compose{border-top:1px solid #293142;padding:13px}
+.team-compose textarea,.team-reply-input{width:100%;resize:vertical;background:#101520;border:1px solid #343e51;border-radius:9px;padding:11px;color:#edf0f8;font-size:11px;line-height:1.6;outline:none}
+.team-compose textarea:focus,.team-reply-input:focus,.team-select:focus{border-color:#9185dd}
+.team-compose-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px}
+.team-compose-bottom small{font-size:8px;color:#818ca0}
+.team-control-panel>.panel-heading{height:52px}
+.manager-card{margin:14px;padding:15px;border:1px solid #3a3557;border-radius:11px;background:radial-gradient(ellipse at 90% 0,#6256a52a,transparent 55%),#1c2030;display:flex;flex-direction:column;align-items:flex-start}
+.manager-orb{height:39px;width:39px;border-radius:12px;display:grid;place-items:center;background:#302b4b;color:#c0b5ff;border:1px solid #655b9b;margin-bottom:10px}
+.manager-card>b{font:600 13px 'Space Grotesk'}
+.manager-card p{font-size:9px;line-height:1.6;color:#9da7b9;margin:6px 0 0}
+.team-field-label{display:block;margin:16px 14px 7px;font-size:8px;letter-spacing:1.1px;font-weight:700;color:#929bad}
+.team-select{width:calc(100% - 28px);margin:0 14px;background:#101520;border:1px solid #343e51;border-radius:8px;padding:10px;color:#e7eaf3;font-size:10px}
+.team-select option{background:#171d29}
+.full-button{width:calc(100% - 28px);margin:10px 14px 0}
+.team-handoff-note{margin:12px 14px;padding:10px;border:1px solid #3b3a55;background:#211f34;border-radius:9px;display:flex;gap:8px;color:#b9adff}
+.team-handoff-note svg{flex-shrink:0}
+.team-handoff-note p{font-size:9px;line-height:1.6;color:#b4b5c7;margin:0}
+.team-reply-input{display:block;width:calc(100% - 28px);margin:0 14px;min-height:105px}
+.team-member-list{padding:15px 14px 4px;border-top:1px solid #293142;margin-top:17px}
+.team-member-list> b{display:block;font-size:10px;margin-bottom:9px}
+.team-member{width:100%;border:1px solid transparent;background:transparent;color:inherit;border-radius:8px;padding:8px;display:flex;align-items:center;gap:9px;text-align:left;margin:3px 0}
+.team-member:hover,.team-member.chosen{background:#202438;border-color:#3b4058}
+.team-member>span{height:28px;width:28px;flex:0 0 28px;border-radius:8px;display:grid;place-items:center;color:var(--agent-color);border:1px solid var(--agent-color);font-size:10px;font-weight:700}
+.team-member>div{flex:1;min-width:0}
+.team-member>div b,.team-member>div small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-member>div b{font-size:9px}
+.team-member>div small{font-size:8px;color:#8e99ab;margin-top:3px}
+.team-member>svg{color:#858fa3}
+.team-control-panel>.notice{margin:12px 14px 14px;padding:10px}
+.team-control-panel>.notice p{font-size:9px}
+@media(max-width:1050px){.team-room-layout{grid-template-columns:1fr}.team-control-panel{display:grid;grid-template-columns:1fr 1fr;align-items:start}.team-control-panel>.panel-heading,.team-member-list,.team-control-panel>.notice{grid-column:1/-1}.manager-card{margin-bottom:8px}.team-control-panel>.team-field-label{margin-top:14px}}
+@media(max-width:650px){.team-control-panel{display:block}.team-messages{height:420px;padding:12px}.team-message{max-width:100%}.team-compose-bottom{align-items:flex-start;flex-direction:column}.team-compose-bottom .primary-button{width:100%}}
