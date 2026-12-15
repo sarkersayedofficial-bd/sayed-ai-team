@@ -38,9 +38,12 @@ A user logging into a consumer AI website does not automatically authorize a sep
 Before implementation, verify each provider's current official documentation, availability in the user's region/account, required plan, billing, rate limits, OAuth scopes, data retention, and permitted use. Do not advertise an integration as connected until a real end-to-end test succeeds.
 
 
-## Phase 4A delivered: AI Team Room
+## Phase 4B delivered: Team Room is reachable
+- Sidebar includes AI Team Room. The previous build compiled the room but never linked it, and a literal `\n` text node was left in the page.
+- Manager messages remain fixed workflow text. They are not model output.
+- Transcript export and project-delete cleanup were added. No provider API was added.
 - Unified project-scoped group chat stored in `public.ai_chat_messages`.
 - Supabase Realtime broadcasts room messages to the owner's signed-in tabs/devices.
 - Manager workflow messages and specialist handoff prompts are local app logic, not live LLM outputs.
 - Actual provider replies remain manual paste until an official provider API/OAuth integration is configured.
-- Setup: see `PHASE_4A_SETUP_BN.md`.
+- Setup: `PHASE_4A_SETUP_BN.md` for the original room, `PHASE_4B_SETUP_BN.md` for this fix.

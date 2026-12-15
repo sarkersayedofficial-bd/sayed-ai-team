@@ -1,6 +1,8 @@
-# Sayed AI Team v1.1.0 — AI Team Room (Hybrid Manual Handoff)
+# Sayed AI Team v1.1.0 — Phase 4B (AI Team Room is reachable)
 
 A private, cross-device workspace for coordinating four AI assistants. The initial target is $0 using free tiers, but provider quotas, inactivity pauses and plan changes mean free service is not guaranteed forever.
+
+Phase 4B does not add provider APIs. It makes the existing manual Team Room available from the sidebar, removes a broken text node that blocked the page, and keeps manager lines labeled as workflow text rather than model output.
 
 ## AI roles
 - **ChatGPT:** planning, coordination and final review
@@ -15,7 +17,7 @@ Meta AI is excluded from V1.
 - Private per-user cloud workspace stored in Supabase PostgreSQL with RLS
 - Same workspace available on laptop and phone after signing in with the same account
 - Projects, task queue, manual AI prompt handoff, and saved responses
-- AI Team Room: unified project chat, manager workflow messages, AI member handoff prompts, pasted AI replies, and Supabase Realtime sync
+- AI Team Room (sidebar): unified project chat, workflow-only manager messages, AI member handoff prompts, pasted AI replies, transcript export, and Supabase Realtime sync
 - Shared project memory, proposal-only audit notes, manual usage/budget tracking
 - JSON backup export/import
 - Local browser cache as a fallback and one-time migration source
@@ -70,9 +72,10 @@ Read [`UPLOAD_TO_GITHUB_BN.md`](./UPLOAD_TO_GITHUB_BN.md) for the complete Bangl
 - Keep regular JSON backups. Free plans may have quotas, inactivity pauses and provider-specific restrictions.
 
 ## Current verification status
-The source and SQL have been reviewed and updated. Dependency installation timed out in the build environment, so the production build has **not** been verified here. After downloading, run `npm install` and `npm run build` before deployment.
+Phase 4B source was production-built with `npm run build` (`tsc -b && vite build`) before this bundle was packed. See `PHASE_4B_SETUP_BN.md` for the exact GitHub, Supabase and Cloudflare steps.
 
 ## Complete Bangla setup and future integration plan
 - [সম্পূর্ণ GitHub + Supabase + Cloudflare নির্দেশনা](./SETUP_ALL_STEPS_BN.md)
 - [Official AI Account/API Integration-এর বাস্তব পরিকল্পনা ও সীমাবদ্ধতা](./AI_INTEGRATION_PLAN_BN.md)
 - [Phase 4A — AI Team Room setup (বাংলা)](./PHASE_4A_SETUP_BN.md)
+- [Phase 4B — Team Room reachable (বাংলা)](./PHASE_4B_SETUP_BN.md)
