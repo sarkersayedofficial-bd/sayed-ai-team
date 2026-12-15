@@ -203,7 +203,6 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
         {page === 'AI Workspace' && <Workspace tasks={projectTasks} selected={selected} onSelect={setSelectedTask} onNew={() => setModal('task')} onPatch={patchTask} onCopy={copy}/>}
         {page === 'Shared Memory' && <MemoryPage memories={projectMemories} onNew={() => setModal('memory')} onDelete={(mid: string) => update(d => ({ ...d, memories: d.memories.filter(m => m.id !== mid) }))}/>}
         {page === 'GitHub Audit' && <AuditPage audits={projectAudits} project={currentProject} onNew={() => setModal('audit')} onUpdate={(aid: string, status: Audit['status']) => update(d => ({ ...d, audits: d.audits.map(a => a.id === aid ? { ...a, status } : a) }))}/>}
-        {page === 'Usage & Budget' && <BudgetPage budget={data.budget} onChange={(agentId: AgentId, field: 'limit' | 'used', value: number) => update(d => ({ ...d, budget: { ...d.budget, [agentId]: { ...d.budget[agentId], [field]: value } } }))}/>}
         {page === 'Usage & Budget' && <BudgetPage budget={data.budget} onChange={(agentId, field, value) => update(d => ({ ...d, budget: { ...d.budget, [agentId]: { ...d.budget[agentId], [field]: value } } }))}/>}
         {page === 'Settings' && <SettingsPage onExport={exportBackup} onImport={() => fileRef.current?.click()} onReset={() => { if (confirm('Reset your cloud workspace to the starter project? Export a backup first if needed.')) { setData(emptyData); setActiveProject('p-demo'); setToast('Cloud workspace reset') } }}/>}
       </div>
