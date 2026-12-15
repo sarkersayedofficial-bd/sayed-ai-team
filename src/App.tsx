@@ -178,7 +178,7 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
       <div className="brand"><div className="brand-mark"><Sparkles size={19}/></div><div><b>SAYED AI TEAM</b><small>CONTROL CENTER · V1.0</small></div></div>
       <div className="workspace-label">WORKSPACE</div>
       <div className="project-switch">
-        <div className="project-icon"><FolderKanban size={16}/></div>
+                <div className="project-icon"><FolderKanban size={16}/></div>
         <select aria-label="Active project" value={effectiveProjectId} onChange={e => setActiveProject(e.target.value)}>
           {data.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select><ChevronDown size={14}/>
@@ -224,7 +224,6 @@ function SetupRequired() {
 }
 
 function AuthScreen() {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -233,23 +232,49 @@ function AuthScreen() {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!supabase) return
-    setBusy(true); setError(''); setMessage('')
+    setBusy(true)
+    setError('')
+    setMessage('')
     try {
-      const result = mode === 'signup'
-        ? await supabase.auth.signUp({ email: email.trim(), password })
-        : await supabase.auth.signInWithPassword({ email: email.trim(), password })
-      if (result.error) setError(result.error.message)
-      else if (mode === 'signup' && !result.data.session) setMessage('Account created. Check your email to confirm the account, then sign in.')
-      else setMessage('Success. Opening your workspace…')
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+      if (signInError) setError(signInError.message)
+      else setMessage('Login successful. Opening your workspace…')
     } catch {
-      setError('Could not reach Supabase. Check your internet connection and project settings, then try again.')
+      setError('Could not reach Supabase. Check your internet connection and try again.')
     } finally {
       setBusy(false)
     }
   }
-  return <div className="auth-screen"><div className="auth-card"><div className="brand-mark auth-mark"><Sparkles size={20}/></div><div className="eyebrow">SAYED AI TEAM · CLOUD WORKSPACE</div><h1>{mode === 'signin' ? 'Welcome back.' : 'Create your account.'}</h1><p>Sign in from any device to access the same projects, tasks and shared memory.</p><div className="auth-tabs"><button className={mode === 'signin' ? 'selected' : ''} onClick={() => { setMode('signin'); setError(''); setMessage('') }}>Sign in</button><button className={mode === 'signup' ? 'selected' : ''} onClick={() => { setMode('signup'); setError(''); setMessage('') }}>Create account</button></div><form onSubmit={submit}><label className="field"><span>Email address</span><input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label className="field"><span>Password {mode === 'signup' && '(at least 6 characters)'}</span><input type="password" required minLength={6} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password"/></label>{error && <div className="auth-error">{error}</div>}{message && <div className="auth-info">{message}</div>}<button className="primary-button auth-submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'signin' ? 'Sign in securely' : 'Create account'} <ArrowRight size={15}/></button></form><div className="auth-foot"><ShieldCheck size={14}/> Your workspace is private to your signed-in account.</div></div></div>
+  return (
+    <div className="auth-screen">
+      <div className="auth-card">
+        <div className="brand-mark auth-mark"><Sparkles size={20}/></div>
+        <div className="eyebrow">SAYED AI TEAM · PERSONAL WORKSPACE</div>
+        <h1>Welcome back.</h1>
+        <p>Sign in to access your private projects, tasks and shared memory.</p>
+        <form onSubmit={submit}>
+          <label className="field">
+            <span>Email address</span>
+            <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/>
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password"/>
+          </label>
+          {error && <div className="auth-error">{error}</div>}
+          {message && <div className="auth-info">{message}</div>}
+          <button className="primary-button auth-submit" disabled={busy}>
+            {busy ? 'Please wait…' : 'Sign in securely'} <ArrowRight size={15}/>
+          </button>
+        </form>
+        <div className="auth-foot"><ShieldCheck size={14}/> Private login · Authorized account only</div>
+      </div>
+    </div>
+  )
 }
-
 function PageHeading({eyebrow, title, desc, action}: {eyebrow: string; title: string; desc: string; action?: React.ReactNode}) {
   return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{desc}</p></div>{action}</div>
 }
@@ -330,7 +355,6 @@ function SettingsPage({onExport, onImport, onReset}: any) {
     <div className="version-line">Sayed AI Team v1.0.2 <span>·</span> Supabase cloud database <span>·</span> Manual AI handoff</div>
   </>
 }
-
 function Modal({title, children, onClose}: any) { return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><div className="modal"><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={onClose}><X size={18}/></button></div>{children}</div></div> }
 function Field({label, children}: any) { return <label className="field"><span>{label}</span>{children}</label> }
 function ProjectForm({onSubmit}: any) {
