@@ -59,3 +59,4 @@
 .team-control-panel>.notice p{font-size:9px}
 @media(max-width:1050px){.team-room-layout{grid-template-columns:1fr}.team-control-panel{display:grid;grid-template-columns:1fr 1fr;align-items:start}.team-control-panel>.panel-heading,.team-member-list,.team-control-panel>.notice{grid-column:1/-1}.manager-card{margin-bottom:8px}.team-control-panel>.team-field-label{margin-top:14px}}
 @media(max-width:650px){.team-control-panel{display:block}.team-messages{height:420px;padding:12px}.team-message{max-width:100%}.team-compose-bottom{align-items:flex-start;flex-direction:column}.team-compose-bottom .primary-button{width:100%}}
+.heading-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}

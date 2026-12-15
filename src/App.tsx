@@ -30,7 +30,7 @@ const emptyData: Data = {
   budget: { chatgpt: { limit: 100, used: 0 }, perplexity: { limit: 100, used: 0 }, gemini: { limit: 100, used: 0 }, claude: { limit: 100, used: 0 } }
 }
 const nav = [
-  ['Overview', LayoutDashboard], ['Projects', FolderKanban], ['AI Workspace', Bot],
+  ['Overview', LayoutDashboard], ['Projects', FolderKanban], ['AI Workspace', Bot], ['AI Team Room', Users],
   ['Shared Memory', Database], ['GitHub Audit', Github], ['Usage & Budget', Gauge], ['Settings', Settings]
 ] as const
 const id = () => Math.random().toString(36).slice(2, 10)
@@ -168,15 +168,18 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
   }
   const removeProject = (projectId: string) => {
     if (data.projects.length <= 1) { setToast('Keep at least one project'); return }
-    if (!confirm('Delete this project and its tasks, memory and audit notes?')) return
+    if (!confirm('Delete this project and its tasks, memory, audit notes and Team Room messages?')) return
     update(d => ({ ...d, projects: d.projects.filter(p => p.id !== projectId), tasks: d.tasks.filter(t => t.projectId !== projectId), memories: d.memories.filter(m => m.projectId !== projectId), audits: d.audits.filter(a => a.projectId !== projectId) }))
     if (activeProject === projectId) setActiveProject(data.projects.find(p => p.id !== projectId)!.id)
-    setToast('Project deleted')
+    if (!supabase) { setToast('Project deleted'); return }
+    void supabase.from('ai_chat_messages').delete().eq('user_id', userId).eq('project_id', projectId).then(({ error }) => {
+      setToast(error ? `Project deleted, but Team Room messages could not be removed: ${error.message}` : 'Project deleted')
+    })
   }
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Sparkles size={19}/></div><div><b>SAYED AI TEAM</b><small>CONTROL CENTER · V1.0</small></div></div>
+      <div className="brand"><div className="brand-mark"><Sparkles size={19}/></div><div><b>SAYED AI TEAM</b><small>CONTROL CENTER · V1.1</small></div></div>
       <div className="workspace-label">WORKSPACE</div>
       <div className="project-switch">
                 <div className="project-icon"><FolderKanban size={16}/></div>
@@ -201,11 +204,12 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
       <div className="content">
         {page === 'Overview' && <Overview data={data} project={currentProject} tasks={projectTasks} memories={projectMemories.length} audits={projectAudits.length} completed={completed} onNavigate={setPage} onNewTask={() => setModal('task')} onNewProject={() => setModal('project')} />}
         {page === 'Projects' && <Projects data={data} active={activeProject} onSelect={setActiveProject} onCreate={() => setModal('project')} onDelete={removeProject}/>}
-        {page === 'AI Workspace' && <Workspace tasks={projectTasks} selected={selected} onSelect={setSelectedTask} onNew={() => setModal('task')} onPatch={patchTask} onCopy={copy}/> }\n        {page === 'AI Team Room' && <GroupChat userId={userId} projectId={effectiveProjectId} projectName={currentProject?.name ?? 'Project'} memories={projectMemories} onToast={setToast}/>}
+        {page === 'AI Workspace' && <Workspace tasks={projectTasks} selected={selected} onSelect={setSelectedTask} onNew={() => setModal('task')} onPatch={patchTask} onCopy={copy}/>}
+        {page === 'AI Team Room' && <GroupChat userId={userId} projectId={effectiveProjectId} projectName={currentProject?.name ?? 'Project'} memories={projectMemories} onToast={setToast}/>}
         {page === 'Shared Memory' && <MemoryPage memories={projectMemories} onNew={() => setModal('memory')} onDelete={(mid: string) => update(d => ({ ...d, memories: d.memories.filter(m => m.id !== mid) }))}/>}
         {page === 'GitHub Audit' && <AuditPage audits={projectAudits} project={currentProject} onNew={() => setModal('audit')} onUpdate={(aid: string, status: Audit['status']) => update(d => ({ ...d, audits: d.audits.map(a => a.id === aid ? { ...a, status } : a) }))}/>}
         {page === 'Usage & Budget' && <BudgetPage budget={data.budget} onChange={(agentId: AgentId, field: 'limit' | 'used', value: number) => update(d => ({ ...d, budget: { ...d.budget, [agentId]: { ...d.budget[agentId], [field]: value } } }))}/>}
-        {page === 'Settings' && <SettingsPage onExport={exportBackup} onImport={() => fileRef.current?.click()} onReset={() => { if (confirm('Reset your cloud workspace to the starter project? Export a backup first if needed.')) { setData(emptyData); setActiveProject('p-demo'); setToast('Cloud workspace reset') } }}/>}
+        {page === 'Settings' && <SettingsPage onExport={exportBackup} onImport={() => fileRef.current?.click()} onReset={() => { if (confirm('Reset your cloud workspace to the starter project? Team Room messages for every project will also be deleted. Export a backup first if needed.')) { setData(emptyData); setActiveProject('p-demo'); void supabase!.from('ai_chat_messages').delete().eq('user_id', userId).then(({ error }) => setToast(error ? `Workspace reset, but Team Room could not be cleared: ${error.message}` : 'Cloud workspace reset')) } }}/>}
       </div>
     </main>
 
@@ -393,6 +397,30 @@ function GroupChat({ userId, projectId, projectName, memories, onToast }: { user
     await post('manager', 'Sayed AI Manager', `${agent(agentId).name}-এর উত্তর Team Room-এ যোগ হয়েছে। এখন চাইলে অন্য AI Member নির্বাচন করে তার কাছে আগের আলোচনা পাঠাতে পারো।`)
   }
 
+  const exportRoom = () => {
+    const lines = [
+      `# ${projectName} — AI Team Room`,
+      '',
+      `Exported ${new Date().toISOString()}`,
+      '',
+      'Manager lines in this file are workflow text, not model output.',
+      '',
+    ]
+    if (messages.length === 0) lines.push('_No messages._', '')
+    for (const message of messages) {
+      lines.push(`## ${message.sender_name}`, '', message.content, '', '---', '')
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const slug = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'
+    a.href = url
+    a.download = `sayed-ai-team-room-${slug}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+    onToast('Team Room transcript exported')
+  }
+
   const clearRoom = async () => {
     if (!supabase || !confirm('এই Project-এর Team Room-এর সব message মুছে ফেলতে চাও?')) return
     const { error } = await supabase.from('ai_chat_messages').delete().eq('user_id', userId).eq('project_id', projectId)
@@ -401,12 +429,12 @@ function GroupChat({ userId, projectId, projectName, memories, onToast }: { user
   }
 
   return <div className="team-room">
-    <PageHeading eyebrow="ONE ROOM · FOUR SPECIALISTS · HUMAN CONTROL" title="AI Team Room" desc="একটি Group Chat-এ আলোচনা সাজাও, AI-দের পালাক্রমে যুক্ত করো এবং উত্তর Live দেখো." action={<button className="secondary-button" onClick={clearRoom}><Trash2 size={14}/> Clear room</button>}/>
+    <PageHeading eyebrow="ONE ROOM · FOUR SPECIALISTS · HUMAN CONTROL" title="AI Team Room" desc="একটি Group Chat-এ আলোচনা সাজাও, প্রম্পট কপি করো, এবং AI-এর উত্তর এখানে এনে রাখো। Manager-এর লাইন workflow text — মডেলের উত্তর নয়।" action={<div className="heading-actions"><button className="secondary-button" onClick={exportRoom}><ArrowDownToLine size={14}/> Export transcript</button><button className="secondary-button" onClick={() => void clearRoom()}><Trash2 size={14}/> Clear room</button></div>}/>
     <div className="team-room-layout">
       <section className="team-chat-panel">
         <div className="team-room-top"><div><div className="live-label"><span/> LIVE SYNC · {projectName}</div><b>Team conversation</b></div><span className="room-count">{messages.length} messages</span></div>
         <div className="team-messages">
-          {loading ? <div className="empty-state"><Radio size={25}/><p>Loading conversation…</p></div> : messages.length === 0 ? <div className="empty-state"><Users size={28}/><b>Start your team discussion</b><p>তোমার নির্দেশনা লিখে পাঠাও। Manager পরবর্তী ধাপ সাজিয়ে দেবে।</p></div> : messages.map(message => {
+          {loading ? <div className="empty-state"><Radio size={25}/><p>Loading conversation…</p></div> : messages.length === 0 ? <div className="empty-state"><Users size={28}/><b>Start your team discussion</b><p>তোমার নির্দেশনা লিখে পাঠাও। Manager একটি workflow বার্তা যোগ করবে। সেটি কোনো AI মডেলের উত্তর নয়।</p></div> : messages.map(message => {
             const member = message.agent_id ? agent(message.agent_id) : null
             return <article className={`team-message ${message.sender_type}`} key={message.id}>
               <div className="team-message-avatar" style={member ? { '--agent-color': member.color } as React.CSSProperties : undefined}>{message.sender_type === 'user' ? 'S' : member?.initials ?? 'M'}</div>
@@ -421,8 +449,8 @@ function GroupChat({ userId, projectId, projectName, memories, onToast }: { user
         </div>
       </section>
       <aside className="team-control-panel">
-        <div className="panel-heading"><b>Team Manager</b><span className="status-pill"><span/> Ready</span></div>
-        <div className="manager-card"><div className="manager-orb"><Bot size={24}/></div><b>Sayed AI Manager</b><p>Coordinates the discussion and prepares context for the next specialist. Actual provider replies are added through approved API or manual handoff.</p></div>
+        <div className="panel-heading"><b>Team Manager</b><span className="status-pill"><span/> Workflow only</span></div>
+        <div className="manager-card"><div className="manager-orb"><Bot size={24}/></div><b>Sayed AI Manager</b><p>Manager lines are fixed workflow text, not a live model. This build does not call ChatGPT, Gemini, Claude or Perplexity. Copy the handoff, paste it on that AI's own site, then paste the reply back here.</p></div>
         <label className="team-field-label">NEXT AI MEMBER</label>
         <select className="team-select" value={agentId} onChange={e => setAgentId(e.target.value as AgentId)}>{agents.map(a => <option key={a.id} value={a.id}>{a.name} — {a.role}</option>)}</select>
         <button className="secondary-button full-button" onClick={() => void navigator.clipboard.writeText(contextFor()).then(() => onToast(`${agent(agentId).name} handoff prompt copied`))}><Copy size={14}/> Copy conversation to {agent(agentId).name}</button>
@@ -462,18 +490,18 @@ function BudgetPage({budget, onChange}: any) {
 }
 function SettingsPage({onExport, onImport, onReset}: any) {
   return <><PageHeading eyebrow="WORKSPACE PREFERENCES" title="Settings" desc="Manage your cloud workspace backups and protect your project data."/>
-    <div className="settings-card"><div className="settings-icon"><Archive/></div><div className="settings-copy"><h3>Backup your workspace</h3><p>Download a JSON backup of projects, tasks, AI responses, memory, audit notes and budget tracking.</p></div><button className="primary-button" onClick={onExport}><ArrowDownToLine size={16}/> Export backup</button></div>
+    <div className="settings-card"><div className="settings-icon"><Archive/></div><div className="settings-copy"><h3>Backup your workspace</h3><p>Download a JSON backup of projects, tasks, AI responses, memory, audit notes and budget tracking. Team Room messages are not in this file — export those from AI Team Room.</p></div><button className="primary-button" onClick={onExport}><ArrowDownToLine size={16}/> Export backup</button></div>
     <div className="settings-card"><div className="settings-icon"><Upload/></div><div className="settings-copy"><h3>Restore a backup</h3><p>Restore a previously exported Sayed AI Team JSON backup to your cloud workspace.</p></div><button className="secondary-button" onClick={onImport}>Choose backup file</button></div>
     <div className="settings-card"><div className="settings-icon"><ShieldCheck/></div><div className="settings-copy"><h3>Security & permissions</h3><p>AI providers are not connected by API. No GitHub token is stored. No write, commit, push, merge or deployment action exists in this build.</p></div><span className="read-only-tag">OWNER CONTROL</span></div>
     <div className="settings-card danger-zone"><div className="settings-icon"><Trash2/></div><div className="settings-copy"><h3>Reset cloud workspace</h3><p>Replace your saved cloud workspace with the starter project on every device. Export a backup first.</p></div><button className="danger-button" onClick={onReset}>Reset workspace</button></div>
-    <div className="version-line">Sayed AI Team v1.0.2 <span>·</span> Supabase cloud database <span>·</span> Manual AI handoff</div>
+    <div className="version-line">Sayed AI Team v1.1.0 <span>·</span> Phase 4B <span>·</span> Manual AI handoff</div>
   </>
 }
 function Modal({title, children, onClose}: any) { return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><div className="modal"><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={onClose}><X size={18}/></button></div>{children}</div></div> }
 function Field({label, children}: any) { return <label className="field"><span>{label}</span>{children}</label> }
 function ProjectForm({onSubmit}: any) {
   const [name, setName] = useState(''); const [description, setDescription] = useState(''); const [repo, setRepo] = useState('')
-  return <form onSubmit={e => { e.preventDefault(); if (name.trim()) onSubmit(name.trim(), description.trim(), repo.trim()) }}><Field label="Project name"><input required autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Portfolio Website"/></Field><Field label="Description"><textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="What are you building?"/></Field><Field label="GitHub repository URL (optional)"><input value={repo} onChange={e => setRepo(e.target.value)} placeholder="https://github.com/username/repository"/></Field><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => {}}> </button><button className="primary-button" type="submit">Create project <ArrowRight size={15}/></button></div></form>
+  return <form onSubmit={e => { e.preventDefault(); if (name.trim()) onSubmit(name.trim(), description.trim(), repo.trim()) }}><Field label="Project name"><input required autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Portfolio Website"/></Field><Field label="Description"><textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="What are you building?"/></Field><Field label="GitHub repository URL (optional)"><input value={repo} onChange={e => setRepo(e.target.value)} placeholder="https://github.com/username/repository"/></Field><div className="modal-actions"><button className="primary-button" type="submit">Create project <ArrowRight size={15}/></button></div></form>
 }
 function TaskForm({onSubmit, memories, project}: any) {
   const [title, setTitle] = useState(''); const [agentId, setAgentId] = useState<AgentId>('chatgpt'); const [prompt, setPrompt] = useState('')
