@@ -1,4 +1,4 @@
-# Sayed AI Team v1.0.2 — V1 Final Base (Cloud Database)
+# Sayed AI Team v1.1.0 — AI Team Room (Hybrid Manual Handoff)
 
 A private, cross-device workspace for coordinating four AI assistants. The initial target is $0 using free tiers, but provider quotas, inactivity pauses and plan changes mean free service is not guaranteed forever.
 
@@ -11,16 +11,17 @@ A private, cross-device workspace for coordinating four AI assistants. The initi
 Meta AI is excluded from V1.
 
 ## What V1 does
-- Email/password sign-up and sign-in through Supabase Auth
+- Owner-only email/password sign-in through Supabase Auth (public sign-up is disabled in Supabase settings)
 - Private per-user cloud workspace stored in Supabase PostgreSQL with RLS
 - Same workspace available on laptop and phone after signing in with the same account
 - Projects, task queue, manual AI prompt handoff, and saved responses
+- AI Team Room: unified project chat, manager workflow messages, AI member handoff prompts, pasted AI replies, and Supabase Realtime sync
 - Shared project memory, proposal-only audit notes, manual usage/budget tracking
 - JSON backup export/import
 - Local browser cache as a fallback and one-time migration source
 
 ## Important V1 boundaries
-- AI providers are **not** connected through API in this version. Copy the prepared prompt to the provider's app/site, then paste its answer back into Sayed AI Team.
+- AI providers are **not** connected through API in this version. AI Team Room prepares a shared-context prompt; copy it to the provider's own app/site, then paste its answer back into the room.
 - GitHub is **not** connected to the app. Audit notes are manual proposals only.
 - The app cannot edit files, commit, push, merge, deploy or execute proposals.
 - Usage tracking is manual, not live billing data.
@@ -74,3 +75,4 @@ The source and SQL have been reviewed and updated. Dependency installation timed
 ## Complete Bangla setup and future integration plan
 - [সম্পূর্ণ GitHub + Supabase + Cloudflare নির্দেশনা](./SETUP_ALL_STEPS_BN.md)
 - [Official AI Account/API Integration-এর বাস্তব পরিকল্পনা ও সীমাবদ্ধতা](./AI_INTEGRATION_PLAN_BN.md)
+- [Phase 4A — AI Team Room setup (বাংলা)](./PHASE_4A_SETUP_BN.md)

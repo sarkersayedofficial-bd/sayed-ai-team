@@ -89,7 +89,7 @@ Cloudflare Pages project → **Settings → Environment variables** (কিছ�
 
 ## ধাপ ৬ — Live Test
 1. Deployed website খুলুন।
-2. Sign up করে নিজের email দিয়ে account তৈরি করুন।
+2. Supabase Auth Users-এ আগে থেকে তৈরি করা নিজের account দিয়ে Login করুন। Public sign-up বন্ধ রাখুন।
 3. Email confirmation চালু থাকলে inbox থেকে confirm করুন।
 4. Sign in করুন।
 5. একটি test project ও memory entry তৈরি করুন।

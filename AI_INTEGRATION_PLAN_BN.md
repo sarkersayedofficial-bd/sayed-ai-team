@@ -36,3 +36,11 @@ A user logging into a consumer AI website does not automatically authorize a sep
 
 ## Provider integration status
 Before implementation, verify each provider's current official documentation, availability in the user's region/account, required plan, billing, rate limits, OAuth scopes, data retention, and permitted use. Do not advertise an integration as connected until a real end-to-end test succeeds.
+
+
+## Phase 4A delivered: AI Team Room
+- Unified project-scoped group chat stored in `public.ai_chat_messages`.
+- Supabase Realtime broadcasts room messages to the owner's signed-in tabs/devices.
+- Manager workflow messages and specialist handoff prompts are local app logic, not live LLM outputs.
+- Actual provider replies remain manual paste until an official provider API/OAuth integration is configured.
+- Setup: see `PHASE_4A_SETUP_BN.md`.
