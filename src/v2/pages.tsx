@@ -219,22 +219,201 @@ export function Home({ owner, projects, hook, go }: { owner: string; projects: P
   const files = useFiles(owner)
   const connections = useConnections(owner)
   const members = useRows<{ role: string }>(() => supabase!.from('workspace_members').select('role').eq('invited_by', owner), [owner])
-  const status = (id: string) => convs.rows.find(c => c.project_id === id)?.status ?? 'active'
-  const count = (s: string) => projects.filter(p => status(p.id) === s).length
-  const used = files.rows.reduce((n, f) => n + f.size_bytes, 0)
-  const byAgent = [...new Set(memories.rows.map(m => m.agent_id ?? 'shared'))].map(a => `${a} ${memories.rows.filter(m => (m.agent_id ?? 'shared') === a).length}`)
-  const links = [{ id: 'supabase', name: 'Supabase', on: true }, { id: 'cloudflare', name: 'Cloudflare', on: true }, { id: 'github', name: 'GitHub', on: !!hook.settings.github_login }, { id: 'telegram', name: 'Telegram', on: !!hook.settings.telegram_bot },
-    ...connections.rows.map(c => ({ id: c.extra?.type === 'mcp' ? 'mcp' : c.provider_id, name: c.extra?.name ?? agentOf(c), on: true, src: c.extra?.logo }))]
-  const tile = (title: string, value: string, note: string, page: string) => <button className="v2-card tile" onClick={() => go(page)}><small>{title}</small><strong>{value}</strong><span>{note}</span></button>
-  return <><Title>{hook.settings.workspace_name}</Title>
-    {used > FREE_STORAGE * 0.8 && <div className="auth-error">Cloud Library 80% bhore geche. Purono file delete koro.</div>}
-    <div className="v2-grid">
-      {tile('Projects', String(projects.length), `${count('completed')} completed · ${count('active')} running · ${count('paused')} paused`, 'Projects')}
-      {tile('Workspaces', String(1 + members.rows.filter(m => m.role === 'separate').length), `${members.rows.filter(m => m.role === 'moderator').length} moderator`, 'Settings')}
-      {tile('AI Memory', String(memories.rows.length), byAgent.join(' · ') || 'Empty', 'Agent Memory')}
-      {tile('Cloud Library', size(used), `${files.rows.length} file · 1 GB free`, 'Cloud Library')}
-    </div>
-    <h3>Connections</h3>
-    <div className="infographic"><div className="hub">{hook.settings.workspace_name}</div>{links.map(l => <div key={l.name} className={l.on ? 'node on' : 'node'}><Logo id={l.id} src={(l as { src?: string }).src} size={28}/><small>{l.name}</small></div>)}</div>
-  </>
+
+  const status = (projectId: string) => convs.rows.find(c => c.project_id === projectId)?.status ?? 'active'
+  const count = (value: string) => projects.filter(project => status(project.id) === value).length
+  const used = files.rows.reduce((total, file) => total + file.size_bytes, 0)
+
+  // Only saved API connections are shown as AI team members.
+  const connectedAgents = connections.rows.filter(connection => connection.extra?.type !== 'mcp')
+  const providerName = (connection: Connection) =>
+    PROVIDERS.find(provider => provider.id === connection.provider_id)?.name ??
+    connection.extra?.name ?? connection.provider_id
+
+  const memoryGroups = [...new Set(memories.rows.map(memory => memory.agent_id ?? 'shared'))]
+  const memorySummary = memoryGroups.map(agent =>
+    `${agent}: ${memories.rows.filter(memory => (memory.agent_id ?? 'shared') === agent).length}`
+  ).join(' · ')
+
+  const integrations = [
+    { id: 'supabase', name: 'Supabase', on: true },
+    { id: 'cloudflare', name: 'Cloudflare', on: true },
+    { id: 'github', name: 'GitHub', on: !!hook.settings.github_login },
+    { id: 'telegram', name: 'Telegram', on: !!hook.settings.telegram_bot },
+    ...connections.rows.map(connection => ({
+      id: connection.extra?.type === 'mcp' ? 'mcp' : connection.provider_id,
+      name: connection.extra?.name ?? agentOf(connection),
+      on: true,
+      src: connection.extra?.logo
+    }))
+  ]
+
+  const tile = (title: string, value: string, note: string, page: string) =>
+    <button className="v2-card tile overview-stat" onClick={() => go(page)} key={title}>
+      <small>{title}</small>
+      <strong>{value}</strong>
+      <span>{note}</span>
+    </button>
+
+  return <div className="overview-page">
+    <section className="overview-hero">
+      <div className="overview-hero-copy">
+        <span className="overview-eyebrow">
+          <span className="overview-live-dot"/> YOUR AI CONTROL CENTER
+        </span>
+        <h1>Ideas in.<br/><em>Progress out.</em></h1>
+        <p>
+          One workspace to plan, research, build and move your projects
+          forward with your connected AI team.
+        </p>
+        <div className="overview-actions">
+          <button className="primary-button" onClick={() => go('Team Room')}>
+            Open Team Room ↗
+          </button>
+          <button className="secondary-button" onClick={() => go('AI Store')}>
+            Manage AI connections
+          </button>
+        </div>
+      </div>
+
+      <div className="overview-orbit" aria-label="Connected AI providers">
+        <div className="overview-orbit-ring overview-ring-one"/>
+        <div className="overview-orbit-ring overview-ring-two"/>
+        <div className="overview-orbit-core">
+          <span>SA</span>
+          <small>YOUR WORKSPACE</small>
+        </div>
+
+        {connectedAgents.slice(0, 6).map((connection, index) =>
+          <div
+            className="overview-orbit-agent"
+            key={connection.provider_id}
+            style={{
+              '--agent-index': index,
+              '--agent-count': Math.min(connectedAgents.length, 6)
+            } as React.CSSProperties}
+          >
+            <Logo id={connection.provider_id} src={connection.extra?.logo} size={24}/>
+          </div>
+        )}
+
+        {connectedAgents.length === 0 &&
+          <div className="overview-orbit-empty">
+            Connect an AI<br/>to get started
+          </div>
+        }
+      </div>
+
+      <div className="overview-hero-foot">
+        <span><i/> Secure workspace</span>
+        <span>Human approval stays in control</span>
+        <span>{connectedAgents.length} AI connection{connectedAgents.length === 1 ? '' : 's'} active</span>
+      </div>
+    </section>
+
+    {used > FREE_STORAGE * 0.8 &&
+      <div className="auth-error">
+        Cloud Library storage is over 80%. Consider removing files you no longer need.
+      </div>
+    }
+
+    <section className="overview-section">
+      <div className="overview-section-heading">
+        <div>
+          <span className="overview-kicker">AT A GLANCE</span>
+          <h2>Workspace overview</h2>
+          <p>Your projects, knowledge and shared resources.</p>
+        </div>
+      </div>
+
+      <div className="v2-grid overview-stats">
+        {tile('Projects', String(projects.length),
+          `${count('completed')} completed · ${count('active')} active · ${count('paused')} paused`,
+          'Projects')}
+
+        {tile('Workspaces',
+          String(1 + members.rows.filter(member => member.role === 'separate').length),
+          `${members.rows.filter(member => member.role === 'moderator').length} moderators`,
+          'Settings')}
+
+        {tile('Agent memory', String(memories.rows.length),
+          memorySummary || 'No saved memories yet',
+          'Agent Memory')}
+
+        {tile('Cloud library', size(used),
+          `${files.rows.length} files · 1 GB available on free tier`,
+          'Cloud Library')}
+      </div>
+    </section>
+
+    <section className="overview-section">
+      <div className="overview-section-heading overview-heading-row">
+        <div>
+          <span className="overview-kicker">YOUR CONNECTED PROVIDERS</span>
+          <h2>Meet your AI team</h2>
+          <p>Only providers with a saved API connection appear here.</p>
+        </div>
+        <button className="secondary-button" onClick={() => go('AI Store')}>
+          Manage connections ↗
+        </button>
+      </div>
+
+      {connectedAgents.length === 0
+        ? <div className="overview-empty-team">
+            <div className="overview-empty-icon">✦</div>
+            <div>
+              <b>Your AI team is waiting</b>
+              <p>
+                Connect an API in AI Store. Connected providers will
+                appear here automatically.
+              </p>
+            </div>
+            <button className="primary-button" onClick={() => go('AI Store')}>
+              Connect your first AI
+            </button>
+          </div>
+        : <div className="overview-team-grid">
+            {connectedAgents.map(connection =>
+              <article className="overview-agent-card" key={connection.provider_id}>
+                <div className="overview-agent-top">
+                  <div className="overview-agent-logo">
+                    <Logo id={connection.provider_id} src={connection.extra?.logo} size={30}/>
+                  </div>
+                  <span className="overview-connected"><i/> CONNECTED</span>
+                </div>
+                <h3>{providerName(connection)}</h3>
+                <p>{connection.model || 'Automatic model selection'}</p>
+                <div className="overview-agent-foot">
+                  <span>API connection active</span>
+                  <button onClick={() => go('AI Store')}>Manage ↗</button>
+                </div>
+              </article>
+            )}
+          </div>
+      }
+    </section>
+
+    <section className="overview-section overview-integrations">
+      <div className="overview-section-heading">
+        <div>
+          <span className="overview-kicker">WORKSPACE SERVICES</span>
+          <h2>Connected services</h2>
+        </div>
+      </div>
+
+      <div className="overview-service-list">
+        {integrations.map(service =>
+          <div className="overview-service" key={service.id + service.name}>
+            <Logo id={service.id} src={service.src} size={21}/>
+            <span>{service.name}</span>
+            <small className={service.on ? 'service-on' : 'service-off'}>
+              {service.on ? 'Connected' : 'Not connected'}
+            </small>
+          </div>
+        )}
+      </div>
+    </section>
+  </div>
 }
+
+
