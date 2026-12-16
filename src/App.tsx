@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './supabase'
+import { AccessDashboard, SetPassword, signOutAndRecord, useLoginTracking, type Access, type Role } from './Access'
+import { Chat } from './v2/Chat'
+import { AgentMemory, Automations, GitHubPage, Home, Library, Limits, Store, useSettings, WorkspaceSettings } from './v2/pages'
 import {
   Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Check, ChevronDown,
   CircleHelp, ClipboardCheck, Code2, Copy, Database, FileText, FolderKanban,
@@ -65,14 +68,40 @@ export default function App() {
   if (checkingSession) return <div className="auth-loading">Loading your secure workspace…</div>
   if (!isSupabaseConfigured || !supabase) return <SetupRequired />
   if (!session) return <AuthScreen />
-  return <WorkspaceApp key={session.user.id} userId={session.user.id} email={session.user.email ?? ''} onSignOut={async () => { await supabase!.auth.signOut() }} />
+  return <Gate key={session.user.id} userId={session.user.id} email={session.user.email ?? ''} />
 }
 
-function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: string; onSignOut: () => void }) {
+function Gate({ userId, email }: { userId: string; email: string }) {
+  const [access, setAccess] = useState<Access | null>(null)
+  const [error, setError] = useState('')
+  const load = async () => {
+    const { data, error: accessError } = await supabase!.rpc('my_access')
+    if (accessError) setError(accessError.message)
+    else setAccess(data as Access)
+  }
+  useEffect(() => { void load() }, [])
+
+  if (error) return <div className="auth-loading">Access check failed: {error}</div>
+  if (!access) return <div className="auth-loading">Checking your access…</div>
+  if (access.role === 'pending' || access.role === 'none' || !access.owner_id) return <div className="auth-screen"><div className="auth-card"><h1>Access nei</h1><p>{email} ekhono invite kora hoyni.</p><button className="secondary-button" onClick={() => void supabase!.auth.signOut()}>Sign out</button></div></div>
+  if (!access.activated) return <SetPassword email={email} onDone={() => void load()} />
+  return <WorkspaceApp userId={access.owner_id} selfId={userId} role={access.role} email={email} onSignOut={() => void signOutAndRecord(userId)} />
+}
+
+function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: string; selfId: string; role: Role; email: string; onSignOut: () => void }) {
+  useLoginTracking(selfId)
+  const isModerator = role === 'moderator'
+  const cacheKey = `${STORAGE_KEY}:${userId}`
+  const accessPage = role === 'owner' ? 'Admin Dashboard' : 'Moderator Dashboard'
+  const workspace = useSettings(userId)
+  const navItems: readonly (readonly [string, typeof Users])[] = isModerator
+    ? [['Team Room', Users], ['Codespace', Code2], ['GitHub', Github], ['Cloud Library', Archive]]
+    : [['Overview', LayoutDashboard], ['Projects', FolderKanban], ['Codespace', Code2], ['Team Room', Users], ['AI Store', Sparkles], ['GitHub', Github], ['Cloud Library', Archive],
+      ['Agent Memory', Database], ['Limits & Billing', Gauge], ['Automations', Activity], ['Manual Handoff', Copy], ['AI Workspace', Bot], ['Shared Memory', FileText], ['GitHub Audit', ClipboardCheck], ['Usage & Budget', Gauge], [accessPage, ShieldCheck], ['Settings', Settings]]
   const [data, setData] = useState<Data>(emptyData)
   const [dataLoaded, setDataLoaded] = useState(false)
   const [syncStatus, setSyncStatus] = useState('Loading cloud data…')
-  const [page, setPage] = useState('Overview')
+  const [page, setPage] = useState(isModerator ? 'Team Room' : 'Overview')
   const [activeProject, setActiveProject] = useState('p-demo')
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<'project' | 'task' | 'memory' | 'audit' | null>(null)
@@ -90,16 +119,14 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
       if (error) {
         setSyncStatus('Database error — check setup')
         setToast(`Could not load cloud data: ${error.message}`)
-        setData(safeParse())
-        setDataLoaded(true)
         return
       }
       if (row?.data && typeof row.data === 'object') {
         const cloudData = row.data as Data
         setData({ ...emptyData, ...cloudData, budget: { ...emptyData.budget, ...cloudData.budget } })
       } else {
-        // One-time migration: bring forward any data from the previous browser-only MVP.
-        const legacy = safeParse()
+        // One-time migration of browser-only MVP data, for the app owner only.
+        const legacy = role === 'owner' ? safeParse() : emptyData
         setData(legacy)
       }
       setDataLoaded(true)
@@ -111,7 +138,8 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
 
   useEffect(() => {
     if (!dataLoaded || !supabase) return
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+    if (isModerator) { setSyncStatus('Moderator · read only'); return }
+    localStorage.setItem(cacheKey, JSON.stringify(data))
     setSyncStatus('Saving…')
     const timer = window.setTimeout(async () => {
       const { error } = await supabase!.from('workspaces').upsert({
@@ -141,6 +169,11 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
   const addProject = (name: string, description: string, repo: string) => {
     const p = { id: id(), name, description, repo, createdAt: new Date().toISOString() }
     update(d => ({ ...d, projects: [...d.projects, p] })); setActiveProject(p.id); setPage('Projects'); setModal(null); setToast('Project created')
+  }
+  const createProject = (name: string) => {
+    const p = { id: id(), name, description: '', repo: '', createdAt: new Date().toISOString() }
+    update(d => ({ ...d, projects: [...d.projects, p] }))
+    return p.id
   }
   const addTask = (title: string, agentId: AgentId, prompt: string) => {
     const t: Task = { id: id(), projectId: activeProject, title, agent: agentId, status: 'Queued', prompt, response: '', createdAt: new Date().toISOString() }
@@ -179,7 +212,7 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Sparkles size={19}/></div><div><b>SAYED AI TEAM</b><small>CONTROL CENTER · V1.1</small></div></div>
+      <div className="brand"><div className="brand-mark"><Sparkles size={19}/></div><div><b>{workspace.settings.workspace_name}</b><small>CONTROL CENTER · V2.0</small></div></div>
       <div className="workspace-label">WORKSPACE</div>
       <div className="project-switch">
                 <div className="project-icon"><FolderKanban size={16}/></div>
@@ -188,11 +221,11 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
         </select><ChevronDown size={14}/>
       </div>
       <nav className="nav-list">
-        {nav.map(([name, Icon]) => <button key={name} className={`nav-item ${page === name ? 'active' : ''}`} onClick={() => setPage(name)}><Icon size={17}/><span>{name}</span>{name === 'AI Workspace' && projectTasks.length > 0 && <em>{projectTasks.length}</em>}</button>)}
+        {navItems.map(([name, Icon]) => <button key={name} className={`nav-item ${page === name ? 'active' : ''}`} onClick={() => setPage(name)}><Icon size={17}/><span>{name}</span>{name === 'AI Workspace' && projectTasks.length > 0 && <em>{projectTasks.length}</em>}</button>)}
       </nav>
       <div className="sidebar-bottom">
         <div className="safe-card"><div className="safe-icon"><ShieldCheck size={17}/></div><div><b>Owner approval required</b><small>No automatic GitHub writes or deploys.</small></div></div>
-        <div className="profile"><div className="avatar">S</div><div><b>Project Owner</b><small>Human-in-the-loop mode</small></div><span className="online-dot"/></div>
+        <div className="profile"><div className="avatar">S</div><div><b>{role === 'owner' ? 'Project Owner' : isModerator ? 'Moderator' : 'Workspace Owner'}</b><small>Human-in-the-loop mode</small></div><span className="online-dot"/></div>
       </div>
     </aside>
 
@@ -202,10 +235,19 @@ function WorkspaceApp({ userId, email, onSignOut }: { userId: string; email: str
         <div className="top-actions"><div className={`save-state ${syncStatus.includes('failed') || syncStatus.includes('error') ? 'sync-error' : ''}`}><span/> {syncStatus}</div><button className="icon-button" title="Help" onClick={() => setToast('Your projects and work are saved to your Supabase cloud database. Export backups regularly.')}><CircleHelp size={18}/></button><span className="account-email">{email}</span><button className="secondary-button signout-button" onClick={onSignOut}>Sign out</button></div>
       </header>
       <div className="content">
-        {page === 'Overview' && <Overview data={data} project={currentProject} tasks={projectTasks} memories={projectMemories.length} audits={projectAudits.length} completed={completed} onNavigate={setPage} onNewTask={() => setModal('task')} onNewProject={() => setModal('project')} />}
+        {page === 'Overview' && <Home owner={userId} projects={data.projects} hook={workspace} go={setPage}/>}
+        {(page === 'Codespace' || page === 'Team Room') && <Chat key={page} owner={userId} isModerator={isModerator} kind={page === 'Codespace' ? 'codespace' : 'team'} projects={data.projects} onNewProject={createProject} onToast={setToast}/>}
+        {page === 'AI Store' && !isModerator && <Store owner={userId} onToast={setToast}/>}
+        {page === 'GitHub' && <GitHubPage owner={userId} isModerator={isModerator} hook={workspace} onToast={setToast}/>}
+        {page === 'Cloud Library' && <Library owner={userId} isModerator={isModerator} onToast={setToast}/>}
+        {page === 'Agent Memory' && !isModerator && <AgentMemory owner={userId} onToast={setToast}/>}
+        {page === 'Limits & Billing' && !isModerator && <Limits owner={userId}/>}
+        {page === 'Automations' && !isModerator && <Automations owner={userId} onToast={setToast}/>}
+        {page === 'Settings' && !isModerator && <WorkspaceSettings owner={userId} hook={workspace} onToast={setToast}/>}
         {page === 'Projects' && <Projects data={data} active={activeProject} onSelect={setActiveProject} onCreate={() => setModal('project')} onDelete={removeProject}/>}
         {page === 'AI Workspace' && <Workspace tasks={projectTasks} selected={selected} onSelect={setSelectedTask} onNew={() => setModal('task')} onPatch={patchTask} onCopy={copy}/>}
-        {page === 'AI Team Room' && <GroupChat userId={userId} projectId={effectiveProjectId} projectName={currentProject?.name ?? 'Project'} memories={projectMemories} onToast={setToast}/>}
+        {page === 'Manual Handoff' && <GroupChat userId={userId} projectId={effectiveProjectId} projectName={currentProject?.name ?? 'Project'} memories={projectMemories} canClear={!isModerator} onToast={setToast}/>}
+        {page === accessPage && !isModerator && <AccessDashboard role={role}/>}
         {page === 'Shared Memory' && <MemoryPage memories={projectMemories} onNew={() => setModal('memory')} onDelete={(mid: string) => update(d => ({ ...d, memories: d.memories.filter(m => m.id !== mid) }))}/>}
         {page === 'GitHub Audit' && <AuditPage audits={projectAudits} project={currentProject} onNew={() => setModal('audit')} onUpdate={(aid: string, status: Audit['status']) => update(d => ({ ...d, audits: d.audits.map(a => a.id === aid ? { ...a, status } : a) }))}/>}
         {page === 'Usage & Budget' && <BudgetPage budget={data.budget} onChange={(agentId: AgentId, field: 'limit' | 'used', value: number) => update(d => ({ ...d, budget: { ...d.budget, [agentId]: { ...d.budget[agentId], [field]: value } } }))}/>}
@@ -233,7 +275,7 @@ function AuthScreen() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('error_description') ?? '')
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!supabase) return
@@ -283,30 +325,6 @@ function AuthScreen() {
 function PageHeading({eyebrow, title, desc, action}: {eyebrow: string; title: string; desc: string; action?: React.ReactNode}) {
   return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{desc}</p></div>{action}</div>
 }
-function Overview({data, project, tasks, memories, audits, completed, onNavigate, onNewTask, onNewProject}: any) {
-  const queued = tasks.filter((t: Task) => t.status !== 'Completed').length
-  return <>
-    <PageHeading eyebrow="YOUR AI OPERATIONS HUB" title="Good to see you." desc="One workspace. Four specialist AIs. You stay in control." action={<button className="primary-button" onClick={onNewTask}><Plus size={16}/> New AI task</button>}/>
-    <section className="hero-panel">
-      <div className="hero-copy"><div className="live-label"><span/> WORKSPACE ACTIVE</div><h2>Ideas in.<br/><span>Progress out.</span></h2><p>Coordinate planning, research, design and development without losing the context between your AI tools.</p><button className="hero-button" onClick={() => onNavigate('AI Workspace')}>Open AI workspace <ArrowRight size={16}/></button></div>
-      <div className="orbit-wrap"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit-core"><Sparkles size={30}/><small>YOUR<br/>PROJECT</small></div>{agents.map((a, i) => <div className={`orbit-agent oa-${i}`} key={a.id} style={{'--agent-color': a.color} as React.CSSProperties}>{a.initials}</div>)}</div>
-      <div className="hero-foot"><span><ShieldCheck size={14}/> Human-approved workflow</span><span><Activity size={14}/> Manual handoff mode</span><span><Archive size={14}/> Supabase cloud storage</span></div>
-    </section>
-    <div className="stats-grid">
-      <Stat label="Active projects" value={data.projects.length} icon={<FolderKanban/>} note="Across your workspace"/>
-      <Stat label="Open tasks" value={queued} icon={<Activity/>} note={`${completed} completed in this project`}/>
-      <Stat label="Shared memories" value={memories} icon={<Database/>} note="Saved project context"/>
-      <Stat label="Audit records" value={audits} icon={<ClipboardCheck/>} note="Proposal-only reviews"/>
-    </div>
-    <div className="section-row"><div><h3>Meet your AI team</h3><p>Each assistant has one clear responsibility.</p></div><button className="text-button" onClick={() => onNavigate('AI Workspace')}>Go to workspace <ArrowRight size={15}/></button></div>
-    <div className="agent-grid">{agents.map(a => <div className="agent-card" key={a.id}><div className="agent-card-top"><div className="agent-avatar" style={{'--agent-color': a.color} as React.CSSProperties}>{a.initials}</div><span className="status-pill"><span/> Ready for handoff</span></div><h4>{a.name}</h4><p>{a.role}</p><button onClick={() => onNavigate('AI Workspace')}>View role <ArrowRight size={14}/></button></div>)}</div>
-    <div className="section-row project-section"><div><h3>Current project</h3><p>Your active project space.</p></div><button className="text-button" onClick={onNewProject}><Plus size={15}/> New project</button></div>
-    <div className="project-overview"><div className="project-icon large"><Lightbulb size={21}/></div><div className="project-info"><h4>{project?.name ?? 'No project selected'}</h4><p>{project?.description || 'Add a short description to keep your team aligned.'}</p><small>Created {project?.createdAt ? fmtDate(project.createdAt) : '—'}</small></div><button className="secondary-button" onClick={() => onNavigate('Projects')}>Manage project <ArrowRight size={15}/></button></div>
-    <div className="notice"><ShieldCheck size={18}/><div><b>Safety by design</b><p>AI outputs are suggestions. GitHub changes remain proposals only. Nothing is committed, pushed, merged or deployed by this app.</p></div></div>
-  </>
-}
-function Stat({label, value, icon, note}: any) { return <div className="stat-card"><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{note}</small></div> }
-
 function Projects({data, active, onSelect, onCreate, onDelete}: any) {
   return <><PageHeading eyebrow="WORKSPACE ORGANIZATION" title="Projects" desc="Keep each idea, task, memory and audit in its own space." action={<button className="primary-button" onClick={onCreate}><Plus size={16}/> Create project</button>}/><div className="project-list">{data.projects.map((p: Project) => <div className={`project-card ${active === p.id ? 'selected' : ''}`} key={p.id}><div className="project-icon large"><FolderKanban size={20}/></div><div className="project-info"><div className="project-title-row"><h3>{p.name}</h3>{active === p.id && <span className="active-tag">ACTIVE</span>}</div><p>{p.description || 'No description yet.'}</p><small>{p.repo ? p.repo : 'No GitHub repository linked'} · Created {fmtDate(p.createdAt)}</small></div><div className="project-actions"><button className="secondary-button" onClick={() => onSelect(p.id)}>{active === p.id ? 'Selected' : 'Open project'}</button><button className="icon-button danger" title="Delete project" onClick={() => onDelete(p.id)}><Trash2 size={16}/></button></div></div>)}</div></>
 }
@@ -329,7 +347,7 @@ function Workspace({tasks, selected, onSelect, onNew, onPatch, onCopy}: any) {
 }
 
 
-function GroupChat({ userId, projectId, projectName, memories, onToast }: { userId: string; projectId: string; projectName: string; memories: Memory[]; onToast: (message: string) => void }) {
+function GroupChat({ userId, projectId, projectName, memories, canClear, onToast }: { userId: string; projectId: string; projectName: string; memories: Memory[]; canClear: boolean; onToast: (message: string) => void }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [agentId, setAgentId] = useState<AgentId>('chatgpt')
@@ -429,7 +447,7 @@ function GroupChat({ userId, projectId, projectName, memories, onToast }: { user
   }
 
   return <div className="team-room">
-    <PageHeading eyebrow="ONE ROOM · FOUR SPECIALISTS · HUMAN CONTROL" title="AI Team Room" desc="একটি Group Chat-এ আলোচনা সাজাও, প্রম্পট কপি করো, এবং AI-এর উত্তর এখানে এনে রাখো। Manager-এর লাইন workflow text — মডেলের উত্তর নয়।" action={<div className="heading-actions"><button className="secondary-button" onClick={exportRoom}><ArrowDownToLine size={14}/> Export transcript</button><button className="secondary-button" onClick={() => void clearRoom()}><Trash2 size={14}/> Clear room</button></div>}/>
+    <PageHeading eyebrow="ONE ROOM · FOUR SPECIALISTS · HUMAN CONTROL" title="AI Team Room" desc="একটি Group Chat-এ আলোচনা সাজাও, প্রম্পট কপি করো, এবং AI-এর উত্তর এখানে এনে রাখো। Manager-এর লাইন workflow text — মডেলের উত্তর নয়।" action={<div className="heading-actions"><button className="secondary-button" onClick={exportRoom}><ArrowDownToLine size={14}/> Export transcript</button>{canClear && <button className="secondary-button" onClick={() => void clearRoom()}><Trash2 size={14}/> Clear room</button>}</div>}/>
     <div className="team-room-layout">
       <section className="team-chat-panel">
         <div className="team-room-top"><div><div className="live-label"><span/> LIVE SYNC · {projectName}</div><b>Team conversation</b></div><span className="room-count">{messages.length} messages</span></div>
@@ -492,9 +510,9 @@ function SettingsPage({onExport, onImport, onReset}: any) {
   return <><PageHeading eyebrow="WORKSPACE PREFERENCES" title="Settings" desc="Manage your cloud workspace backups and protect your project data."/>
     <div className="settings-card"><div className="settings-icon"><Archive/></div><div className="settings-copy"><h3>Backup your workspace</h3><p>Download a JSON backup of projects, tasks, AI responses, memory, audit notes and budget tracking. Team Room messages are not in this file — export those from AI Team Room.</p></div><button className="primary-button" onClick={onExport}><ArrowDownToLine size={16}/> Export backup</button></div>
     <div className="settings-card"><div className="settings-icon"><Upload/></div><div className="settings-copy"><h3>Restore a backup</h3><p>Restore a previously exported Sayed AI Team JSON backup to your cloud workspace.</p></div><button className="secondary-button" onClick={onImport}>Choose backup file</button></div>
-    <div className="settings-card"><div className="settings-icon"><ShieldCheck/></div><div className="settings-copy"><h3>Security & permissions</h3><p>AI providers are not connected by API. No GitHub token is stored. No write, commit, push, merge or deployment action exists in this build.</p></div><span className="read-only-tag">OWNER CONTROL</span></div>
+    <div className="settings-card"><div className="settings-icon"><ShieldCheck/></div><div className="settings-copy"><h3>Security & permissions</h3><p>API keys and the GitHub token are stored encrypted on the server. A push happens only after a person approves it.</p></div><span className="read-only-tag">OWNER CONTROL</span></div>
     <div className="settings-card danger-zone"><div className="settings-icon"><Trash2/></div><div className="settings-copy"><h3>Reset cloud workspace</h3><p>Replace your saved cloud workspace with the starter project on every device. Export a backup first.</p></div><button className="danger-button" onClick={onReset}>Reset workspace</button></div>
-    <div className="version-line">Sayed AI Team v1.1.0 <span>·</span> Phase 4B <span>·</span> Manual AI handoff</div>
+    <div className="version-line">Version 2.0</div>
   </>
 }
 function Modal({title, children, onClose}: any) { return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><div className="modal"><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={onClose}><X size={18}/></button></div>{children}</div></div> }

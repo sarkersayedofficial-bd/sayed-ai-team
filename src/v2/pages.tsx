@@ -1,0 +1,240 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../supabase'
+import { api, download, Logo, size, Title, useRows, when } from './lib'
+
+type Toast = (m: string) => void
+type Connection = { provider_id: string; key_hint: string; model: string | null; models: string[]; extra: { name?: string; logo?: string; type?: string; mention?: string } }
+type Settings = { workspace_name: string; github_agents: string[]; github_login: string | null; telegram_bot: string | null; default_agent: string | null }
+type Project = { id: string; name: string }
+
+const PROVIDERS = [
+  { id: 'gemini', name: 'Google Gemini', tier: 'Free tier', key: 'https://aistudio.google.com/apikey', billing: 'https://aistudio.google.com/usage' },
+  { id: 'groq', name: 'Groq', tier: 'Free tier', key: 'https://console.groq.com/keys', billing: 'https://console.groq.com/settings/billing' },
+  { id: 'openrouter', name: 'OpenRouter', tier: 'Free models', key: 'https://openrouter.ai/keys', billing: 'https://openrouter.ai/settings/credits' },
+  { id: 'mistral', name: 'Mistral', tier: 'Free tier', key: 'https://console.mistral.ai/api-keys', billing: 'https://console.mistral.ai/billing' },
+  { id: 'openai', name: 'OpenAI (ChatGPT)', tier: 'Paid', key: 'https://platform.openai.com/api-keys', billing: 'https://platform.openai.com/settings/organization/billing' },
+  { id: 'anthropic', name: 'Anthropic (Claude)', tier: 'Paid', key: 'https://console.anthropic.com/settings/keys', billing: 'https://console.anthropic.com/settings/billing' },
+  { id: 'perplexity', name: 'Perplexity', tier: 'Paid', key: 'https://www.perplexity.ai/settings/api', billing: 'https://www.perplexity.ai/settings/api' },
+]
+const agentOf = (c: Connection) => c.provider_id === 'openai' ? 'chatgpt' : c.provider_id === 'anthropic' ? 'claude' : c.extra?.mention ?? c.provider_id
+const useConnections = (owner: string) => useRows<Connection>(() => supabase!.rpc('list_connections', { p_owner: owner }), [owner])
+
+export function useSettings(owner: string) {
+  const [settings, setSettings] = useState<Settings>({ workspace_name: 'Sayed AI Team', github_agents: [], github_login: null, telegram_bot: null, default_agent: null })
+  const load = async () => {
+    const { data } = await supabase!.from('app_settings').select('*').eq('user_id', owner).maybeSingle()
+    if (data) setSettings(data as Settings)
+  }
+  useEffect(() => { void load() }, [owner])
+  const save = async (patch: Partial<Settings>) => {
+    const { error } = await supabase!.from('app_settings').upsert({ user_id: owner, ...patch })
+    if (error) throw new Error(error.message)
+    await load()
+  }
+  return { settings, save, load }
+}
+export type SettingsHook = ReturnType<typeof useSettings>
+
+export function Store({ owner, onToast }: { owner: string; onToast: Toast }) {
+  const { rows, load } = useConnections(owner)
+  const [keys, setKeys] = useState<Record<string, string>>({})
+  const [custom, setCustom] = useState({ type: 'api', url: '', key: '' })
+  const [busy, setBusy] = useState('')
+  const connect = async (id: string, body: Record<string, unknown>) => {
+    setBusy(id)
+    try { await api('connect', body); setKeys(k => ({ ...k, [id]: '' })); setCustom(c => ({ ...c, url: '', key: '' })); await load(); onToast('Connected') } catch (e) { onToast((e as Error).message) }
+    setBusy('')
+  }
+  const remove = async (id: string) => {
+    const { error } = await supabase!.from('ai_connections').delete().eq('user_id', owner).eq('provider_id', id)
+    if (error) onToast(error.message); else await load()
+  }
+  const pin = async (id: string, model: string) => {
+    const { error } = await supabase!.from('ai_connections').update({ model: model || null }).eq('user_id', owner).eq('provider_id', id)
+    if (error) onToast(error.message); else await load()
+  }
+  const card = (id: string, name: string, c: Connection | undefined) => <>
+    <div className="row"><Logo id={c?.extra?.type === 'mcp' ? 'mcp' : id} src={c?.extra?.logo}/><b>{name}</b>{c && <span className="tag">Connected {c.key_hint}</span>}</div>
+    {c && c.extra?.type !== 'mcp' && <select value={c.model ?? ''} onChange={e => void pin(id, e.target.value)}><option value="">Auto (best model)</option>{c.models.map(m => <option key={m}>{m}</option>)}</select>}
+    {c && <button className="danger-button" onClick={() => void remove(id)}>Disconnect</button>}
+  </>
+  return <><Title sub="Key encrypted hoye server-e thake. Browser-e ar ferot ashe na.">AI Store</Title>
+    <div className="v2-grid">{PROVIDERS.map(p => <div className="v2-card" key={p.id}>
+      {card(p.id, p.name, rows.find(r => r.provider_id === p.id))}
+      <form className="row" onSubmit={e => { e.preventDefault(); void connect(p.id, { provider: p.id, key: keys[p.id] }) }}><input type="password" autoComplete="off" required placeholder="API key" value={keys[p.id] ?? ''} onChange={e => setKeys(k => ({ ...k, [p.id]: e.target.value }))}/><button className="primary-button" disabled={busy === p.id}>{busy === p.id ? '…' : 'Save'}</button></form>
+      <small>{p.tier} · <a href={p.key} target="_blank" rel="noreferrer">Key nao</a></small>
+    </div>)}
+    {rows.filter(r => r.extra?.type).map(r => <div className="v2-card" key={r.provider_id}>{card(r.provider_id, r.extra.name ?? r.provider_id, r)}</div>)}
+    <form className="v2-card" onSubmit={e => { e.preventDefault(); void connect('custom', { provider: 'custom', ...custom }) }}>
+      <b>Custom API / MCP server</b>
+      <select value={custom.type} onChange={e => setCustom({ ...custom, type: e.target.value })}><option value="api">OpenAI-compatible API</option><option value="mcp">MCP server (HTTP)</option></select>
+      <input type="url" required placeholder="https://…" value={custom.url} onChange={e => setCustom({ ...custom, url: e.target.value })}/>
+      <input type="password" autoComplete="off" placeholder="Key" value={custom.key} onChange={e => setCustom({ ...custom, key: e.target.value })}/>
+      <button className="primary-button" disabled={busy === 'custom'}>Add</button>
+    </form></div></>
+}
+
+type Push = { id: string; repo: string; message: string; requested_by: string; mode: string; status: string; error: string | null; result: { url?: string } | null; files: { path: string; content: string }[]; created_at: string }
+type Commit = { sha: string; url: string; message: string; author: string; date: string }
+
+export function GitHubPage({ owner, isModerator, hook, onToast }: { owner: string; isModerator: boolean; hook: SettingsHook; onToast: Toast }) {
+  const pushes = useRows<Push>(() => supabase!.from('push_requests').select('*').eq('user_id', owner).order('created_at', { ascending: false }).limit(30), [owner])
+  const agents = useRows<{ id: string }>(() => supabase!.rpc('agent_list', { p_owner: owner }), [owner])
+  const [token, setToken] = useState('')
+  const [feed, setFeed] = useState<{ repos: string[]; repo?: string; commits: Commit[] }>({ repos: [], commits: [] })
+  const [busy, setBusy] = useState('')
+  const loadFeed = async (repo?: string) => { try { setFeed(await api('commits', { repo })) } catch (e) { if (hook.settings.github_login) onToast((e as Error).message) } }
+  useEffect(() => { if (hook.settings.github_login) void loadFeed(); const t = window.setInterval(() => void pushes.load(), 15000); return () => window.clearInterval(t) }, [hook.settings.github_login])
+  const decide = async (id: string, approve: boolean) => {
+    setBusy(id)
+    try { onToast((await api('push', { id, approve })).message ?? 'Done') } catch (e) { onToast((e as Error).message) }
+    await pushes.load(); setBusy('')
+  }
+  const connect = async () => { try { await api('github_connect', { token }); setToken(''); await hook.load(); onToast('GitHub connected') } catch (e) { onToast((e as Error).message) } }
+  const toggle = (a: string) => { const on = hook.settings.github_agents; void hook.save({ github_agents: on.includes(a) ? on.filter(x => x !== a) : [...on, a] }).catch(e => onToast(e.message)) }
+  return <><Title sub="Approve na korle kono AI kichu push korte pare na.">GitHub</Title>
+    <h3>Approval</h3>
+    {pushes.rows.length === 0 && <p className="muted">Kono push request nei.</p>}
+    {pushes.rows.map(p => <div className="v2-card" key={p.id}>
+      <b>{p.message}</b><small>{p.requested_by} · {p.repo} · {p.mode === 'main' ? 'main branch' : 'new branch'} · {when(p.created_at)}</small>
+      {p.files.map(f => <details key={f.path}><summary>{f.path}</summary><pre>{f.content}</pre></details>)}
+      {p.status === 'pending' ? <div className="row"><button className="primary-button" disabled={busy === p.id} onClick={() => void decide(p.id, true)}>Approve & push</button><button className="danger-button" disabled={busy === p.id} onClick={() => void decide(p.id, false)}>Reject</button></div>
+        : <small>{p.status}{p.error ? `: ${p.error}` : ''} {p.result?.url && <a href={p.result.url} target="_blank" rel="noreferrer">commit</a>}</small>}
+    </div>)}
+    {!isModerator && <><h3>Connection</h3><div className="v2-card">
+      <div className="row"><Logo id="github"/><b>{hook.settings.github_login ?? 'Not connected'}</b></div>
+      <form className="row" onSubmit={e => { e.preventDefault(); void connect() }}><input type="password" autoComplete="off" required placeholder="Fine-grained token (Contents: read & write)" value={token} onChange={e => setToken(e.target.value)}/><button className="primary-button">Save</button></form>
+      <small><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Token banao</a></small>
+      <b>Kon AI GitHub use korte parbe</b>
+      {agents.rows.map(a => <label key={a.id} className="row"><input type="checkbox" checked={hook.settings.github_agents.includes(a.id)} onChange={() => toggle(a.id)}/> {a.id}</label>)}
+    </div></>}
+    {hook.settings.github_login && <><h3>Recent commits</h3>
+      <select value={feed.repo ?? ''} onChange={e => void loadFeed(e.target.value)}>{feed.repos.map(r => <option key={r}>{r}</option>)}</select>
+      {feed.commits.map(c => <div className="v2-line" key={c.sha}><a href={c.url} target="_blank" rel="noreferrer">{c.sha.slice(0, 7)}</a><span>{c.message}</span><small>{c.author} · {when(c.date)}</small></div>)}</>}
+  </>
+}
+
+type LibraryFile = { id: string; name: string; size_bytes: number; storage_path: string; source: string; agent_id: string | null; created_at: string }
+const FREE_STORAGE = 1024 ** 3
+const useFiles = (owner: string) => useRows<LibraryFile>(() => supabase!.from('library_files').select('*').eq('user_id', owner).order('created_at', { ascending: false }).limit(1000), [owner])
+
+export function Library({ owner, isModerator, onToast }: { owner: string; isModerator: boolean; onToast: Toast }) {
+  const { rows, load } = useFiles(owner)
+  const [filter, setFilter] = useState('all')
+  const used = rows.reduce((n, f) => n + f.size_bytes, 0)
+  const remove = async (f: LibraryFile) => {
+    if (!confirm(`${f.name} delete korbe?`)) return
+    const storage = await supabase!.storage.from('library').remove([f.storage_path])
+    if (storage.error) return onToast(storage.error.message)
+    const { error } = await supabase!.from('library_files').delete().eq('id', f.id)
+    if (error) onToast(error.message); else await load()
+  }
+  return <><Title sub={`${size(used)} / 1 GB free tier`}>Cloud Library</Title>
+    {used > FREE_STORAGE * 0.8 && <div className="auth-error">Storage 80% par hoye geche. Purono file delete koro.</div>}
+    <select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">Shob file</option><option value="ai">Shared by AI</option><option value="upload">Amar upload</option></select>
+    {rows.filter(f => filter === 'all' || f.source === filter).map(f => <div className="v2-line" key={f.id}><button className="link" onClick={() => void download(f.storage_path, f.name).catch(e => onToast(e.message))}>{f.name}</button><span>{size(f.size_bytes)} {f.agent_id ?? ''}</span><small>{when(f.created_at)}</small>{!isModerator && <button className="danger-button" onClick={() => void remove(f)}>Delete</button>}</div>)}
+  </>
+}
+
+type Mem = { id: string; agent_id: string | null; kind: string; title: string; content: string; source: string }
+export function AgentMemory({ owner, onToast }: { owner: string; onToast: Toast }) {
+  const { rows, load } = useRows<Mem>(() => supabase!.from('agent_memories').select('*').eq('user_id', owner).order('created_at', { ascending: false }).limit(500), [owner])
+  const remove = async (id: string) => { const { error } = await supabase!.from('agent_memories').delete().eq('id', id); if (error) onToast(error.message); else await load() }
+  const groups = [...new Set(rows.map(r => r.agent_id ?? 'shared'))]
+  return <><Title sub="Chat theke protita AI nijer memory update kore. Bhul hole delete koro.">Agent Memory</Title>
+    {rows.length === 0 && <p className="muted">Ekhono kichu nei.</p>}
+    {groups.map(g => <section key={g}><h3>{g}</h3>{rows.filter(r => (r.agent_id ?? 'shared') === g).map(m => <div className="v2-line" key={m.id}><b>{m.title}</b><span>{m.content}</span><small>{m.kind} · {m.source}</small><button className="danger-button" onClick={() => void remove(m.id)}>Delete</button></div>)}</section>)}
+  </>
+}
+
+type Usage = { provider_id: string; status: string; tokens_in: number; tokens_out: number; rate: Record<string, string> | null; created_at: string }
+export function Limits({ owner }: { owner: string }) {
+  const since = new Date(new Date().setHours(0, 0, 0, 0)).toISOString()
+  const { rows } = useRows<Usage>(() => supabase!.from('ai_usage_log').select('*').eq('user_id', owner).gte('created_at', since).order('created_at', { ascending: false }).limit(1000), [owner])
+  const connections = useConnections(owner)
+  const [credit, setCredit] = useState<{ usage?: number; limit?: number | null; is_free_tier?: boolean }>({})
+  useEffect(() => { void api<typeof credit>('credit').then(setCredit).catch(() => {}) }, [])
+  return <><Title sub="Read only. Ajker hisab ei app-er nijer call theke. Payment shudhu provider-er site-e.">Limits & Billing</Title>
+    <div className="v2-grid">{connections.rows.filter(c => c.extra?.type !== 'mcp').map(c => {
+      const mine = rows.filter(r => r.provider_id === c.provider_id)
+      const info = PROVIDERS.find(p => p.id === c.provider_id)
+      return <div className="v2-card" key={c.provider_id}><div className="row"><Logo id={c.provider_id} src={c.extra?.logo}/><b>{info?.name ?? c.extra?.name}</b><span className="tag">{info?.tier ?? 'Custom'}</span></div>
+        <span>Ajke {mine.length} request · {mine.reduce((n, r) => n + r.tokens_in + r.tokens_out, 0).toLocaleString()} token · {mine.filter(r => r.status === 'rate_limited').length} bar limit hit</span>
+        {Object.entries(mine.find(r => r.rate && Object.keys(r.rate).length)?.rate ?? {}).filter(([k]) => /remaining|limit/.test(k)).slice(0, 4).map(([k, v]) => <small key={k}>{k.replace(/^.*ratelimit-/, '')}: {v}</small>)}
+        {c.provider_id === 'openrouter' && credit.usage !== undefined && <small>Spent ${credit.usage.toFixed(4)}{credit.limit ? ` of $${credit.limit}` : ''}</small>}
+        {info && <a className="secondary-button" href={info.billing} target="_blank" rel="noreferrer">Manage Billing / Top Up</a>}
+      </div>
+    })}</div></>
+}
+
+type Schedule = { id: string; title: string; agent_id: string; prompt: string; every_hours: number; next_run_at: string; enabled: boolean; send_telegram: boolean; last_error: string | null }
+export function Automations({ owner, onToast }: { owner: string; onToast: Toast }) {
+  const { rows, load } = useRows<Schedule>(() => supabase!.from('scheduled_tasks').select('*').eq('user_id', owner).order('next_run_at'), [owner])
+  const agents = useRows<{ id: string }>(() => supabase!.rpc('agent_list', { p_owner: owner }), [owner])
+  const blank = { title: '', agent_id: '', prompt: '', every_hours: 24, first: '', send_telegram: true }
+  const [f, setF] = useState(blank)
+  const done = async (r: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await r; if (error) onToast(error.message); else await load(); return !error }
+  const add = async () => {
+    const { first, ...rest } = f
+    if (await done(supabase!.from('scheduled_tasks').insert({ ...rest, agent_id: f.agent_id || agents.rows[0]?.id, user_id: owner, next_run_at: new Date(first).toISOString() }))) setF(blank)
+  }
+  return <><Title sub="Cloudflare Cron prot 15 minute-e check kore.">Automations</Title>
+    <form className="v2-card" onSubmit={e => { e.preventDefault(); void add() }}>
+      <input required placeholder="Naam (e.g. Morning summary)" value={f.title} onChange={e => setF({ ...f, title: e.target.value })}/>
+      <textarea required rows={3} placeholder="AI ki korbe?" value={f.prompt} onChange={e => setF({ ...f, prompt: e.target.value })}/>
+      <select required value={f.agent_id || agents.rows[0]?.id || ''} onChange={e => setF({ ...f, agent_id: e.target.value })}>{agents.rows.map(a => <option key={a.id}>{a.id}</option>)}</select>
+      <label className="field"><span>Prothom run</span><input type="datetime-local" required value={f.first} onChange={e => setF({ ...f, first: e.target.value })}/></label>
+      <select value={f.every_hours} onChange={e => setF({ ...f, every_hours: Number(e.target.value) })}><option value={1}>Prot ghonta</option><option value={6}>6 ghonta por por</option><option value={24}>Proti din</option><option value={168}>Proti soptaho</option></select>
+      <label className="row"><input type="checkbox" checked={f.send_telegram} onChange={e => setF({ ...f, send_telegram: e.target.checked })}/> Telegram-e pathao</label>
+      <button className="primary-button" disabled={!agents.rows.length}>Schedule</button>
+    </form>
+    {rows.map(t => <div className="v2-line" key={t.id}><b>{t.title}</b><span>{t.agent_id} · next {when(t.next_run_at)}{t.last_error ? ` · ${t.last_error}` : ''}</span>
+      <button className="secondary-button" onClick={() => void done(supabase!.from('scheduled_tasks').update({ enabled: !t.enabled }).eq('id', t.id))}>{t.enabled ? 'Pause' : 'Resume'}</button>
+      <button className="danger-button" onClick={() => void done(supabase!.from('scheduled_tasks').delete().eq('id', t.id))}>Delete</button></div>)}
+  </>
+}
+
+export function WorkspaceSettings({ owner, hook, onToast }: { owner: string; hook: SettingsHook; onToast: Toast }) {
+  const agents = useRows<{ id: string }>(() => supabase!.rpc('agent_list', { p_owner: owner }), [owner])
+  const [name, setName] = useState<string | null>(null)
+  const [token, setToken] = useState('')
+  const [code, setCode] = useState('')
+  const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); await hook.load(); onToast(ok) } catch (e) { onToast((e as Error).message) } }
+  return <div className="v2-grid">
+    <form className="v2-card" onSubmit={e => { e.preventDefault(); void run(() => hook.save({ workspace_name: (name ?? hook.settings.workspace_name).trim() }), 'Saved') }}>
+      <b>Workspace name</b><input required maxLength={60} value={name ?? hook.settings.workspace_name} onChange={e => setName(e.target.value)}/><button className="primary-button">Save</button></form>
+    <form className="v2-card" onSubmit={e => { e.preventDefault(); void run(async () => { setCode((await api<{ code: string }>('telegram_connect', { token })).code); setToken('') }, 'Bot connected') }}>
+      <div className="row"><Logo id="telegram"/><b>Telegram {hook.settings.telegram_bot && `@${hook.settings.telegram_bot}`}</b></div>
+      <input type="password" autoComplete="off" required placeholder="BotFather token" value={token} onChange={e => setToken(e.target.value)}/><button className="primary-button">Connect bot</button>
+      {hook.settings.telegram_bot && <button type="button" className="secondary-button" onClick={() => void run(async () => setCode((await api<{ code: string }>('telegram_code')).code), 'Notun code')}>Link code (group-er jonno)</button>}
+      {code && <small>Bot-ke (ba group-e) pathao: <code>/link {code}</code> — ekbar-i kaj korbe. Prothome nijer private chat theke pathao, tahole approve button tumi pabe.</small>}
+      <label className="field"><span>Telegram-er default AI</span><select value={hook.settings.default_agent ?? ''} onChange={e => void run(() => hook.save({ default_agent: e.target.value || null }), 'Saved')}><option value="">Auto</option>{agents.rows.map(a => <option key={a.id}>{a.id}</option>)}</select></label>
+    </form>
+  </div>
+}
+
+export function Home({ owner, projects, hook, go }: { owner: string; projects: Project[]; hook: SettingsHook; go: (page: string) => void }) {
+  const convs = useRows<{ project_id: string | null; status: string; updated_at: string }>(() => supabase!.from('conversations').select('project_id,status,updated_at').eq('user_id', owner).eq('kind', 'team').order('updated_at', { ascending: false }), [owner])
+  const memories = useRows<{ agent_id: string | null }>(() => supabase!.from('agent_memories').select('agent_id').eq('user_id', owner), [owner])
+  const files = useFiles(owner)
+  const connections = useConnections(owner)
+  const members = useRows<{ role: string }>(() => supabase!.from('workspace_members').select('role').eq('invited_by', owner), [owner])
+  const status = (id: string) => convs.rows.find(c => c.project_id === id)?.status ?? 'active'
+  const count = (s: string) => projects.filter(p => status(p.id) === s).length
+  const used = files.rows.reduce((n, f) => n + f.size_bytes, 0)
+  const byAgent = [...new Set(memories.rows.map(m => m.agent_id ?? 'shared'))].map(a => `${a} ${memories.rows.filter(m => (m.agent_id ?? 'shared') === a).length}`)
+  const links = [{ id: 'supabase', name: 'Supabase', on: true }, { id: 'cloudflare', name: 'Cloudflare', on: true }, { id: 'github', name: 'GitHub', on: !!hook.settings.github_login }, { id: 'telegram', name: 'Telegram', on: !!hook.settings.telegram_bot },
+    ...connections.rows.map(c => ({ id: c.extra?.type === 'mcp' ? 'mcp' : c.provider_id, name: c.extra?.name ?? agentOf(c), on: true, src: c.extra?.logo }))]
+  const tile = (title: string, value: string, note: string, page: string) => <button className="v2-card tile" onClick={() => go(page)}><small>{title}</small><strong>{value}</strong><span>{note}</span></button>
+  return <><Title>{hook.settings.workspace_name}</Title>
+    {used > FREE_STORAGE * 0.8 && <div className="auth-error">Cloud Library 80% bhore geche. Purono file delete koro.</div>}
+    <div className="v2-grid">
+      {tile('Projects', String(projects.length), `${count('completed')} completed · ${count('active')} running · ${count('paused')} paused`, 'Projects')}
+      {tile('Workspaces', String(1 + members.rows.filter(m => m.role === 'separate').length), `${members.rows.filter(m => m.role === 'moderator').length} moderator`, 'Settings')}
+      {tile('AI Memory', String(memories.rows.length), byAgent.join(' · ') || 'Empty', 'Agent Memory')}
+      {tile('Cloud Library', size(used), `${files.rows.length} file · 1 GB free`, 'Cloud Library')}
+    </div>
+    <h3>Connections</h3>
+    <div className="infographic"><div className="hub">{hook.settings.workspace_name}</div>{links.map(l => <div key={l.name} className={l.on ? 'node on' : 'node'}><Logo id={l.id} src={(l as { src?: string }).src} size={28}/><small>{l.name}</small></div>)}</div>
+  </>
+}
