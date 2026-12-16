@@ -279,7 +279,264 @@ type UsageRow = {
   status: string
   created_at: string
 }
+type Mem = { id: string; agent_id: string | null; kind: string; title: string; content: string; source: string }
+export function AgentMemory({ owner, onToast }: { owner: string; onToast: Toast }) {
+  const { rows, load } = useRows<Mem>(() => supabase!.from('agent_memories').select('*').eq('user_id', owner).order('created_at', { ascending: false }).limit(500), [owner])
+  const remove = async (id: string) => { const { error } = await supabase!.from('agent_memories').delete().eq('id', id); if (error) onToast(error.message); else await load() }
+  const groups = [...new Set(rows.map(r => r.agent_id ?? 'shared'))]
+  return <><Title sub="Chat theke protita AI nijer memory update kore. Bhul hole delete koro.">Agent Memory</Title>
+    {rows.length === 0 && <p className="muted">Ekhono kichu nei.</p>}
+    {groups.map(g => <section key={g}><h3>{g}</h3>{rows.filter(r => (r.agent_id ?? 'shared') === g).map(m => <div className="v2-line" key={m.id}><b>{m.title}</b><span>{m.content}</span><small>{m.kind} · {m.source}</small><button className="danger-button" onClick={() => void remove(m.id)}>Delete</button></div>)}</section>)}
+  </>
+}
+type Schedule = { id: string; title: string; agent_id: string; prompt: string; every_hours: number; next_run_at: string; enabled: boolean; send_telegram: boolean; last_error: string | null }
+export function Automations({ owner, onToast }: { owner: string; onToast: Toast }) {
+  const { rows, load } = useRows<Schedule>(() => supabase!.from('scheduled_tasks').select('*').eq('user_id', owner).order('next_run_at'), [owner])
+  const agents = useRows<{ id: string }>(() => supabase!.rpc('agent_list', { p_owner: owner }), [owner])
+  const blank = { title: '', agent_id: '', prompt: '', every_hours: 24, first: '', send_telegram: true }
+  const [f, setF] = useState(blank)
+  const done = async (r: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await r; if (error) onToast(error.message); else await load(); return !error }
+  const add = async () => {
+    const { first, ...rest } = f
+    if (await done(supabase!.from('scheduled_tasks').insert({ ...rest, agent_id: f.agent_id || agents.rows[0]?.id, user_id: owner, next_run_at: new Date(first).toISOString() }))) setF(blank)
+  }
+  return <><Title sub="Cloudflare Cron prot 15 minute-e check kore.">Automations</Title>
+    <form className="v2-card" onSubmit={e => { e.preventDefault(); void add() }}>
+      <input required placeholder="Naam (e.g. Morning summary)" value={f.title} onChange={e => setF({ ...f, title: e.target.value })}/>
+      <textarea required rows={3} placeholder="AI ki korbe?" value={f.prompt} onChange={e => setF({ ...f, prompt: e.target.value })}/>
+      <select required value={f.agent_id || agents.rows[0]?.id || ''} onChange={e => setF({ ...f, agent_id: e.target.value })}>{agents.rows.map(a => <option key={a.id}>{a.id}</option>)}</select>
+      <label className="field"><span>Prothom run</span><input type="datetime-local" required value={f.first} onChange={e => setF({ ...f, first: e.target.value })}/></label>
+      <select value={f.every_hours} onChange={e => setF({ ...f, every_hours: Number(e.target.value) })}><option value={1}>Prot ghonta</option><option value={6}>6 ghonta por por</option><option value={24}>Proti din</option><option value={168}>Proti soptaho</option></select>
+      <label className="row"><input type="checkbox" checked={f.send_telegram} onChange={e => setF({ ...f, send_telegram: e.target.checked })}/> Telegram-e pathao</label>
+      <button className="primary-button" disabled={!agents.rows.length}>Schedule</button>
+    </form>
+    {rows.map(t => <div className="v2-line" key={t.id}><b>{t.title}</b><span>{t.agent_id} · next {when(t.next_run_at)}{t.last_error ? ` · ${t.last_error}` : ''}</span>
+      <button className="secondary-button" onClick={() => void done(supabase!.from('scheduled_tasks').update({ enabled: !t.enabled }).eq('id', t.id))}>{t.enabled ? 'Pause' : 'Resume'}</button>
+      <button className="danger-button" onClick={() => void done(supabase!.from('scheduled_tasks').delete().eq('id', t.id))}>Delete</button></div>)}
+  </>
+}
 
+export function WorkspaceSettings({ owner, hook, onToast }: { owner: string; hook: SettingsHook; onToast: Toast }) {
+  const agents = useRows<{ id: string }>(() => supabase!.rpc('agent_list', { p_owner: owner }), [owner])
+  const [name, setName] = useState<string | null>(null)
+  const [token, setToken] = useState('')
+  const [code, setCode] = useState('')
+  const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); await hook.load(); onToast(ok) } catch (e) { onToast((e as Error).message) } }
+  return <div className="v2-grid">
+    <form className="v2-card" onSubmit={e => { e.preventDefault(); void run(() => hook.save({ workspace_name: (name ?? hook.settings.workspace_name).trim() }), 'Saved') }}>
+      <b>Workspace name</b><input required maxLength={60} value={name ?? hook.settings.workspace_name} onChange={e => setName(e.target.value)}/><button className="primary-button">Save</button></form>
+    <form className="v2-card" onSubmit={e => { e.preventDefault(); void run(async () => { setCode((await api<{ code: string }>('telegram_connect', { token })).code); setToken('') }, 'Bot connected') }}>
+      <div className="row"><Logo id="telegram"/><b>Telegram {hook.settings.telegram_bot && `@${hook.settings.telegram_bot}`}</b></div>
+      <input type="password" autoComplete="off" required placeholder="BotFather token" value={token} onChange={e => setToken(e.target.value)}/><button className="primary-button">Connect bot</button>
+      {hook.settings.telegram_bot && <button type="button" className="secondary-button" onClick={() => void run(async () => setCode((await api<{ code: string }>('telegram_code')).code), 'Notun code')}>Link code (group-er jonno)</button>}
+      {code && <small>Bot-ke (ba group-e) pathao: <code>/link {code}</code> — ekbar-i kaj korbe. Prothome nijer private chat theke pathao, tahole approve button tumi pabe.</small>}
+      <label className="field"><span>Telegram-er default AI</span><select value={hook.settings.default_agent ?? ''} onChange={e => void run(() => hook.save({ default_agent: e.target.value || null }), 'Saved')}><option value="">Auto</option>{agents.rows.map(a => <option key={a.id}>{a.id}</option>)}</select></label>
+    </form>
+  </div>
+}
+
+export function Home({ owner, projects, hook, go }: { owner: string; projects: Project[]; hook: SettingsHook; go: (page: string) => void }) {
+  const convs = useRows<{ project_id: string | null; status: string; updated_at: string }>(() => supabase!.from('conversations').select('project_id,status,updated_at').eq('user_id', owner).eq('kind', 'team').order('updated_at', { ascending: false }), [owner])
+  const memories = useRows<{ agent_id: string | null }>(() => supabase!.from('agent_memories').select('agent_id').eq('user_id', owner), [owner])
+  const files = useFiles(owner)
+  const connections = useConnections(owner)
+  const members = useRows<{ role: string }>(() => supabase!.from('workspace_members').select('role').eq('invited_by', owner), [owner])
+
+  const status = (projectId: string) => convs.rows.find(c => c.project_id === projectId)?.status ?? 'active'
+  const count = (value: string) => projects.filter(project => status(project.id) === value).length
+  const used = files.rows.reduce((total, file) => total + file.size_bytes, 0)
+
+  // Only saved API connections are shown as AI team members.
+  const connectedAgents = connections.rows.filter(connection => connection.extra?.type !== 'mcp')
+  const providerName = (connection: Connection) =>
+    PROVIDERS.find(provider => provider.id === connection.provider_id)?.name ??
+    connection.extra?.name ?? connection.provider_id
+
+  const memoryGroups = [...new Set(memories.rows.map(memory => memory.agent_id ?? 'shared'))]
+  const memorySummary = memoryGroups.map(agent =>
+    `${agent}: ${memories.rows.filter(memory => (memory.agent_id ?? 'shared') === agent).length}`
+  ).join(' · ')
+
+  const integrations: { id: string; name: string; on: boolean; src?: string }[] = [
+    { id: 'supabase', name: 'Supabase', on: true },
+    { id: 'cloudflare', name: 'Cloudflare', on: true },
+    { id: 'github', name: 'GitHub', on: !!hook.settings.github_login },
+    { id: 'telegram', name: 'Telegram', on: !!hook.settings.telegram_bot },
+    ...connections.rows.map(connection => ({
+      id: connection.extra?.type === 'mcp' ? 'mcp' : connection.provider_id,
+      name: connection.extra?.name ?? agentOf(connection),
+      on: true,
+      src: connection.extra?.logo
+    }))
+  ]
+
+  const tile = (title: string, value: string, note: string, page: string) =>
+    <button className="v2-card tile overview-stat" onClick={() => go(page)} key={title}>
+      <small>{title}</small>
+      <strong>{value}</strong>
+      <span>{note}</span>
+    </button>
+
+  return <div className="overview-page">
+    <section className="overview-hero">
+      <div className="overview-hero-copy">
+        <span className="overview-eyebrow">
+          <span className="overview-live-dot"/> YOUR AI CONTROL CENTER
+        </span>
+        <h1>Ideas in.<br/><em>Progress out.</em></h1>
+        <p>
+          One workspace to plan, research, build and move your projects
+          forward with your connected AI team.
+        </p>
+        <div className="overview-actions">
+          <button className="primary-button" onClick={() => go('Team Room')}>
+            Open Team Room ↗
+          </button>
+          <button className="secondary-button" onClick={() => go('AI Store')}>
+            Manage AI connections
+          </button>
+        </div>
+      </div>
+
+      <div className="overview-orbit" aria-label="Connected AI providers">
+        <div className="overview-orbit-ring overview-ring-one"/>
+        <div className="overview-orbit-ring overview-ring-two"/>
+        <div className="overview-orbit-core">
+          <span>SA</span>
+          <small>YOUR WORKSPACE</small>
+        </div>
+
+        {connectedAgents.slice(0, 6).map((connection, index) =>
+          <div
+            className="overview-orbit-agent"
+            key={connection.provider_id}
+            style={{
+              '--agent-index': index,
+              '--agent-count': Math.min(connectedAgents.length, 6)
+            } as React.CSSProperties}
+          >
+            <Logo id={connection.provider_id} src={connection.extra?.logo} size={24}/>
+          </div>
+        )}
+
+        {connectedAgents.length === 0 &&
+          <div className="overview-orbit-empty">
+            Connect an AI<br/>to get started
+          </div>
+        }
+      </div>
+
+      <div className="overview-hero-foot">
+        <span><i/> Secure workspace</span>
+        <span>Human approval stays in control</span>
+        <span>{connectedAgents.length} AI connection{connectedAgents.length === 1 ? '' : 's'} active</span>
+      </div>
+    </section>
+
+    {used > FREE_STORAGE * 0.8 &&
+      <div className="auth-error">
+        Cloud Library storage is over 80%. Consider removing files you no longer need.
+      </div>
+    }
+
+    <section className="overview-section">
+      <div className="overview-section-heading">
+        <div>
+          <span className="overview-kicker">AT A GLANCE</span>
+          <h2>Workspace overview</h2>
+          <p>Your projects, knowledge and shared resources.</p>
+        </div>
+      </div>
+
+      <div className="v2-grid overview-stats">
+        {tile('Projects', String(projects.length),
+          `${count('completed')} completed · ${count('active')} active · ${count('paused')} paused`,
+          'Projects')}
+
+        {tile('Workspaces',
+          String(1 + members.rows.filter(member => member.role === 'separate').length),
+          `${members.rows.filter(member => member.role === 'moderator').length} moderators`,
+          'Settings')}
+
+        {tile('Agent memory', String(memories.rows.length),
+          memorySummary || 'No saved memories yet',
+          'Agent Memory')}
+
+        {tile('Cloud library', size(used),
+          `${files.rows.length} files · 1 GB available on free tier`,
+          'Cloud Library')}
+      </div>
+    </section>
+
+    <section className="overview-section">
+      <div className="overview-section-heading overview-heading-row">
+        <div>
+          <span className="overview-kicker">YOUR CONNECTED PROVIDERS</span>
+          <h2>Meet your AI team</h2>
+          <p>Only providers with a saved API connection appear here.</p>
+        </div>
+        <button className="secondary-button" onClick={() => go('AI Store')}>
+          Manage connections ↗
+        </button>
+      </div>
+
+      {connectedAgents.length === 0
+        ? <div className="overview-empty-team">
+            <div className="overview-empty-icon">✦</div>
+            <div>
+              <b>Your AI team is waiting</b>
+              <p>
+                Connect an API in AI Store. Connected providers will
+                appear here automatically.
+              </p>
+            </div>
+            <button className="primary-button" onClick={() => go('AI Store')}>
+              Connect your first AI
+            </button>
+          </div>
+        : <div className="overview-team-grid">
+            {connectedAgents.map(connection =>
+              <article className="overview-agent-card" key={connection.provider_id}>
+                <div className="overview-agent-top">
+                  <div className="overview-agent-logo">
+                    <Logo id={connection.provider_id} src={connection.extra?.logo} size={30}/>
+                  </div>
+                  <span className="overview-connected"><i/> CONNECTED</span>
+                </div>
+                <h3>{providerName(connection)}</h3>
+                <p>{connection.model || 'Automatic model selection'}</p>
+                <div className="overview-agent-foot">
+                  <span>API connection active</span>
+                  <button onClick={() => go('AI Store')}>Manage ↗</button>
+                </div>
+              </article>
+            )}
+          </div>
+      }
+    </section>
+
+    <section className="overview-section overview-integrations">
+      <div className="overview-section-heading">
+        <div>
+          <span className="overview-kicker">WORKSPACE SERVICES</span>
+          <h2>Connected services</h2>
+        </div>
+      </div>
+
+      <div className="overview-service-list">
+        {integrations.map(service =>
+          <div className="overview-service" key={service.id + service.name}>
+            <Logo id={service.id} src={service.src} size={21}/>
+            <span>{service.name}</span>
+            <small className={service.on ? 'service-on' : 'service-off'}>
+              {service.on ? 'Connected' : 'Not connected'}
+            </small>
+          </div>
+        )}
+      </div>
+    </section>
+  </div>
+}
 export function Limits({ owner }: { owner: string }) {
   const { rows: connections, load: loadConnections } = useConnections(owner)
   const [usage, setUsage] = useState<UsageRow[]>([])
