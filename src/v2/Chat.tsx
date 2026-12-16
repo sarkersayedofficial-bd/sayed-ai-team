@@ -1,5 +1,6 @@
+
 import { useEffect, useRef, useState } from 'react'
-import { Download, Mic, Paperclip, Send, Trash2 } from 'lucide-react'
+import { Download, Mic, Paperclip, Send, Trash2, Plus, MessageSquare, Sparkles, X } from 'lucide-react'
 import { supabase } from '../supabase'
 import { api, download, Logo, upload, useRows, when } from './lib'
 
@@ -11,7 +12,8 @@ type Props = { owner: string; isModerator: boolean; kind: 'codespace' | 'team'; 
 
 export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast }: Props) {
   const agents = useRows<Agent>(() => supabase!.rpc('agent_list', { p_owner: owner }), [owner])
-  const convs = useRows<Conv>(() => supabase!.from('conversations').select('*').eq('user_id', owner).eq('kind', kind).order('updated_at', { ascending: false }).limit(100), [owner, kind])
+  const convs = useRows<Conv>(() => supabase!.from('conversations').select('*').eq('user_id', owner).eq('kind', kind).order('updated_at', { ascending: false }).limit(100), [owner])
+
   const [current, setCurrent] = useState<string | null>(null)
   const [fresh, setFresh] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
@@ -22,107 +24,447 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
   const [listening, setListening] = useState(false)
   const [newName, setNewName] = useState('')
   const end = useRef<HTMLDivElement>(null)
+
   const conv = fresh ? undefined : convs.rows.find(c => c.id === current) ?? convs.rows[0]
   const chosen = agent || conv?.agent_id || agents.rows[0]?.id || ''
   const fail = (e: unknown) => onToast((e as Error).message)
 
   const loadMessages = async (id: string) => {
-    const { data, error } = await supabase!.from('ai_chat_messages').select('*').eq('user_id', owner).eq('conversation_id', id).order('created_at', { ascending: false }).limit(300)
-    if (error) fail(error); else setMessages(((data ?? []) as Message[]).reverse())
+    const { data, error } = await supabase!.from('ai_chat_messages')
+      .select('*')
+      .eq('user_id', owner)
+      .eq('conversation_id', id)
+      .order('created_at', { ascending: false })
+      .limit(300)
+
+    if (error) fail(error)
+    else setMessages(((data ?? []) as Message[]).reverse())
   }
+
   useEffect(() => {
-    setMessages([]); setPending([])
+    setMessages([])
+    setPending([])
     if (!conv?.id) return
+
     void loadMessages(conv.id)
+
     const channel = supabase!.channel(`chat-${conv.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ai_chat_messages', filter: `conversation_id=eq.${conv.id}` }, p => {
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'ai_chat_messages',
+        filter: `conversation_id=eq.${conv.id}`
+      }, p => {
         const next = p.new as Message
         setMessages(all => all.some(m => m.id === next.id) ? all : [...all, next])
       }).subscribe()
+
     return () => { void supabase!.removeChannel(channel) }
   }, [conv?.id])
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [messages.length, busy])
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+  }, [messages.length, busy])
 
   const create = async (projectId: string | null, title = 'New conversation') => {
-    const { data, error } = await supabase!.from('conversations').insert({ user_id: owner, kind, title, project_id: projectId }).select('id').single()
+    const { data, error } = await supabase!.from('conversations')
+      .insert({ user_id: owner, kind, title, project_id: projectId })
+      .select('id')
+      .single()
+
     if (error) return fail(error)
-    await convs.load(); setCurrent(data.id); setFresh(false); setNewName('')
+
+    await convs.load()
+    setCurrent(data.id)
+    setFresh(false)
+    setNewName('')
   }
+
   const send = async () => {
     if (!conv || busy || (!text.trim() && !pending.length)) return
-    const body = { conversationId: conv.id, text: text.trim(), fileIds: pending.map(f => f.id), agent: chosen }
-    setBusy(true); setText(''); setPending([])
-    try { await api('chat', body) } catch (e) { setText(body.text); fail(e) }
-    await loadMessages(conv.id); await convs.load(); setBusy(false)
+
+    const body = {
+      conversationId: conv.id,
+      text: text.trim(),
+      fileIds: pending.map(f => f.id),
+      agent: chosen
+    }
+
+    setBusy(true)
+    setText('')
+    setPending([])
+
+    try {
+      await api('chat', body)
+    } catch (e) {
+      setText(body.text)
+      fail(e)
+    }
+
+    await loadMessages(conv.id)
+    await convs.load()
+    setBusy(false)
   }
+
   const attach = async (files: FileList | null) => {
     if (!conv || !files) return
-    try { for (const f of Array.from(files).slice(0, 5)) { const row = await upload(owner, f, conv.id); setPending(p => [...p, row]) } } catch (e) { fail(e) }
+
+    try {
+      for (const f of Array.from(files).slice(0, 5)) {
+        const row = await upload(owner, f, conv.id)
+        setPending(p => [...p, row])
+      }
+    } catch (e) {
+      fail(e)
+    }
   }
+
   const speak = () => {
-    const w = window as any // Web Speech API is not in the TypeScript DOM types
+    const w = window as any
     const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition
-    if (!Recognition) return onToast('Ei browser-e voice input nei. Chrome use koro.')
+
+    if (!Recognition) return onToast('Voice input is not supported in this browser. Try Chrome.')
+
     const r = new Recognition()
     r.lang = 'bn-BD'
     r.onresult = (e: any) => setText(t => `${t} ${e.results[0][0].transcript}`.trim())
-    r.onerror = () => onToast('Voice shona gelo na')
+    r.onerror = () => onToast('Voice input could not be captured.')
     r.onend = () => setListening(false)
-    setListening(true); r.start()
+
+    setListening(true)
+    r.start()
   }
+
   const setStatus = async (status: string) => {
     if (!conv) return
-    const { error } = await supabase!.from('conversations').update({ status, updated_at: new Date().toISOString() }).eq('id', conv.id)
+
+    const { error } = await supabase!.from('conversations')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', conv.id)
+
     if (error) return fail(error)
+
     await convs.load()
     await api('note', { conversationId: conv.id, status }).catch(fail)
   }
-  const remove = async () => {
-    if (!conv || !confirm('Ei conversation delete korbe?')) return
-    const { error } = await supabase!.from('conversations').delete().eq('id', conv.id)
-    if (error) return fail(error)
-    setCurrent(null); await convs.load()
-  }
-  const projectName = (id: string | null) => projects.find(p => p.id === id)?.name ?? 'Normal session'
 
-  return <div className="chat2">
-    <aside className="chat2-history">
-      <button className="primary-button" onClick={() => kind === 'team' ? setFresh(true) : void create(null)}>+ New chat</button>
-      {convs.rows.map(c => <button key={c.id} className={conv?.id === c.id ? 'active' : ''} onClick={() => { setCurrent(c.id); setFresh(false); setAgent('') }}><b>{c.title}</b><small>{kind === 'team' ? `${projectName(c.project_id)} · ` : ''}{when(c.updated_at)}</small></button>)}
-    </aside>
-    <section className="chat2-main">
-      {(fresh || (!conv && kind === 'team')) ? <div className="chat2-start">
-        <h3>Ei chat kisher jonno?</h3>
-        <button className="secondary-button" onClick={() => void create(null)}>Normal Session</button>
-        <label className="field"><span>Existing project</span><select value="" onChange={e => e.target.value && void create(e.target.value)}><option value="">Project bachai koro…</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        {!isModerator && <form className="row" onSubmit={e => { e.preventDefault(); if (newName.trim()) void create(onNewProject(newName.trim())) }}><input placeholder="New project-er naam" value={newName} onChange={e => setNewName(e.target.value)}/><button className="primary-button">Create</button></form>}
-      </div> : !conv ? <div className="chat2-start"><p>"New chat" chepe shuru koro.</p></div> : <>
-        <header>
-          <b>{kind === 'team' ? projectName(conv.project_id) : conv.title}</b>
-          {kind === 'team' && <select value={conv.status} onChange={e => void setStatus(e.target.value)} aria-label="Project status"><option value="active">In Progress</option><option value="paused">Paused</option><option value="completed">Completed</option></select>}
-          <select value={chosen} onChange={e => setAgent(e.target.value)} aria-label="AI">{agents.rows.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}</select>
-          {!isModerator && <button className="icon-button" title="Delete chat" onClick={() => void remove()}><Trash2 size={15}/></button>}
-        </header>
-        <div className="chat2-messages">
-          {agents.rows.length === 0 && <p className="muted">AI Store-e ekta API key connect korle AI reply dibe.</p>}
-          {messages.map(m => <article key={m.id} className={m.sender_type}>
-            <small>{m.agent_id && <Logo id={agents.rows.find(a => a.id === m.agent_id)?.provider ?? m.agent_id} size={14}/>} {m.sender_name} · {when(m.created_at)}</small>
-            <p>{m.content}</p>
-            {m.attachments?.files?.map(f => <button key={f.id} className="file-chip" onClick={() => void download(f.storage_path, f.name).catch(fail)}><Download size={12}/> {f.name}</button>)}
-            {m.attachments?.model && <em>{m.attachments.model}</em>}
-          </article>)}
-          {busy && <p className="muted">AI likhche…</p>}
-          <div ref={end}/>
+  const remove = async () => {
+    if (!conv || !confirm('Delete this conversation?')) return
+
+    const { error } = await supabase!.from('conversations')
+      .delete()
+      .eq('id', conv.id)
+
+    if (error) return fail(error)
+
+    setCurrent(null)
+    await convs.load()
+  }
+
+  const projectName = (id: string | null) =>
+    projects.find(p => p.id === id)?.name ?? 'General session'
+
+  const isTeam = kind === 'team'
+
+  return (
+    <div className={`chat2 ${isTeam ? 'chat2-team' : 'chat2-codespace'}`}>
+
+      <aside className="chat2-history">
+        <div className="chat2-history-head">
+          <div className="chat2-history-brand">
+            <span className="chat2-brand-icon"><Sparkles size={17}/></span>
+            <div>
+              <b>{isTeam ? 'Team Room' : 'CodeSpace'}</b>
+              <small>{isTeam ? 'Project collaboration' : 'Personal AI workspace'}</small>
+            </div>
+          </div>
+
+          <button
+            className="chat2-new-button"
+            onClick={() => isTeam ? setFresh(true) : void create(null)}
+            title="Start a new conversation"
+          >
+            <Plus size={16}/>
+            <span>New chat</span>
+          </button>
         </div>
-        {pending.length > 0 && <div className="row">{pending.map(f => <button key={f.id} className="file-chip" onClick={() => setPending(p => p.filter(x => x.id !== f.id))}>{f.name} ×</button>)}</div>}
-        {kind === 'team' && <div className="row">{agents.rows.map(a => <button key={a.id} className="file-chip" onClick={() => setText(t => `${t} /${a.id} `.trimStart())}>/{a.id}</button>)}</div>}
-        <footer>
-          <label className="icon-button" title="Attach"><Paperclip size={16}/><input type="file" multiple hidden onChange={e => { void attach(e.target.files); e.target.value = '' }}/></label>
-          <button className={`icon-button ${listening ? 'recording' : ''}`} title="Voice" onClick={speak}><Mic size={16}/></button>
-          <textarea rows={2} value={text} disabled={conv.status === 'paused'} placeholder={conv.status === 'paused' ? 'Paused' : 'Likho…'} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send() }}/>
-          <button className="primary-button" disabled={busy} onClick={() => void send()}><Send size={15}/></button>
-        </footer>
-      </>}
-    </section>
-  </div>
+
+        <div className="chat2-history-label">RECENT CONVERSATIONS</div>
+
+        <div className="chat2-history-list">
+          {convs.rows.length === 0 &&
+            <div className="chat2-history-empty">
+              <MessageSquare size={20}/>
+              <span>No conversations yet</span>
+            </div>
+          }
+
+          {convs.rows.map(c =>
+            <button
+              key={c.id}
+              className={`chat2-history-item ${conv?.id === c.id ? 'active' : ''}`}
+              onClick={() => {
+                setCurrent(c.id)
+                setFresh(false)
+                setAgent('')
+              }}
+            >
+              <MessageSquare size={15}/>
+              <span className="chat2-history-item-copy">
+                <b>{c.title}</b>
+                <small>
+                  {isTeam ? `${projectName(c.project_id)} · ` : ''}
+                  {when(c.updated_at)}
+                </small>
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div className="chat2-history-footer">
+          <span className="chat2-status-dot"/>
+          Workspace ready
+        </div>
+      </aside>
+
+      <section className="chat2-main">
+
+        {(fresh || (!conv && isTeam)) ? (
+          <div className="chat2-start">
+            <div className="chat2-start-icon"><Sparkles size={27}/></div>
+            <span className="chat2-start-kicker">START A COLLABORATION</span>
+            <h2>What are we working on?</h2>
+            <p>Start a general session or connect this conversation to one of your projects.</p>
+
+            <div className="chat2-start-options">
+              <button className="chat2-start-option" onClick={() => void create(null)}>
+                <span className="chat2-option-icon"><MessageSquare size={19}/></span>
+                <span><b>General session</b><small>Start a conversation without a project.</small></span>
+                <span className="chat2-option-arrow">↗</span>
+              </button>
+
+              <label className="chat2-start-option">
+                <span className="chat2-option-icon"><Sparkles size={19}/></span>
+                <span>
+                  <b>Existing project</b>
+                  <small>Choose a project to collaborate on.</small>
+                  <select
+                    value=""
+                    onChange={e => e.target.value && void create(e.target.value)}
+                  >
+                    <option value="">Select a project…</option>
+                    {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </span>
+              </label>
+            </div>
+
+            {!isModerator &&
+              <form
+                className="chat2-create-project"
+                onSubmit={e => {
+                  e.preventDefault()
+                  if (newName.trim()) void create(onNewProject(newName.trim()))
+                }}
+              >
+                <input
+                  placeholder="Enter a new project name"
+                  value={newName}
+                  onChange={e => setNewName(e.target.value)}
+                />
+                <button className="primary-button" disabled={!newName.trim()}>Create project</button>
+              </form>
+            }
+          </div>
+        ) : !conv ? (
+          <div className="chat2-empty-state">
+            <div className="chat2-start-icon"><MessageSquare size={26}/></div>
+            <h2>Your next idea starts here.</h2>
+            <p>Create a new conversation to start working with your AI.</p>
+            <button className="primary-button" onClick={() => void create(null)}>
+              <Plus size={15}/> New conversation
+            </button>
+          </div>
+        ) : (
+          <>
+            <header className="chat2-toolbar">
+              <div className="chat2-toolbar-title">
+                <span className="chat2-toolbar-icon"><MessageSquare size={17}/></span>
+                <div>
+                  <b>{isTeam ? projectName(conv.project_id) : conv.title}</b>
+                  <small>{isTeam ? 'Team collaboration session' : 'Private AI conversation'}</small>
+                </div>
+              </div>
+
+              <div className="chat2-toolbar-controls">
+                {isTeam &&
+                  <select
+                    value={conv.status}
+                    onChange={e => void setStatus(e.target.value)}
+                    aria-label="Project status"
+                  >
+                    <option value="active">In Progress</option>
+                    <option value="paused">Paused</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                }
+
+                <select
+                  value={chosen}
+                  onChange={e => setAgent(e.target.value)}
+                  aria-label="AI agent"
+                  disabled={!agents.rows.length}
+                >
+                  {agents.rows.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}
+                </select>
+
+                {!isModerator &&
+                  <button className="icon-button chat2-delete" title="Delete conversation" onClick={() => void remove()}>
+                    <Trash2 size={15}/>
+                  </button>
+                }
+              </div>
+            </header>
+
+            <div className="chat2-messages">
+              {agents.rows.length === 0 &&
+                <div className="chat2-no-agent">
+                  <Sparkles size={20}/>
+                  <div>
+                    <b>No AI provider connected</b>
+                    <p>Open AI Store and connect an API provider to start receiving AI responses.</p>
+                  </div>
+                </div>
+              }
+
+              {messages.length === 0 && agents.rows.length > 0 &&
+                <div className="chat2-welcome">
+                  <div className="chat2-welcome-icon"><Sparkles size={22}/></div>
+                  <h3>Ready when you are.</h3>
+                  <p>Send a message to start your conversation.</p>
+                </div>
+              }
+
+              {messages.map(m =>
+                <article key={m.id} className={`chat2-message ${m.sender_type}`}>
+                  <div className="chat2-message-avatar">
+                    {m.agent_id
+                      ? <Logo id={agents.rows.find(a => a.id === m.agent_id)?.provider ?? m.agent_id} size={19}/>
+                      : <span>{m.sender_type === 'user' ? 'You' : 'AI'}</span>
+                    }
+                  </div>
+
+                  <div className="chat2-message-content">
+                    <div className="chat2-message-meta">
+                      <b>{m.sender_name}</b>
+                      <time>{when(m.created_at)}</time>
+                    </div>
+                    <div className="chat2-message-body">
+                      <p>{m.content}</p>
+                      {m.attachments?.files?.map(f =>
+                        <button
+                          key={f.id}
+                          className="file-chip"
+                          onClick={() => void download(f.storage_path, f.name).catch(fail)}
+                        >
+                          <Download size={12}/> {f.name}
+                        </button>
+                      )}
+                      {m.attachments?.model && <em>{m.attachments.model}</em>}
+                    </div>
+                  </div>
+                </article>
+              )}
+
+              {busy &&
+                <div className="chat2-typing">
+                  <span/><span/><span/>
+                  <small>AI is thinking…</small>
+                </div>
+              }
+
+              <div ref={end}/>
+            </div>
+
+            {pending.length > 0 &&
+              <div className="chat2-pending-files">
+                {pending.map(f =>
+                  <span className="chat2-pending-file" key={f.id}>
+                    <Paperclip size={12}/>
+                    {f.name}
+                    <button onClick={() => setPending(p => p.filter(x => x.id !== f.id))} title="Remove attachment">
+                      <X size={12}/>
+                    </button>
+                  </span>
+                )}
+              </div>
+            }
+
+            {isTeam && agents.rows.length > 0 &&
+              <div className="chat2-agent-shortcuts">
+                <span>MENTION AN AGENT</span>
+                {agents.rows.map(a =>
+                  <button
+                    key={a.id}
+                    className="file-chip"
+                    onClick={() => setText(t => `${t} /${a.id} `.trimStart())}
+                  >
+                    /{a.id}
+                  </button>
+                )}
+              </div>
+            }
+
+            <footer className="chat2-composer">
+              <div className="chat2-composer-tools">
+                <label className="icon-button" title="Attach files">
+                  <Paperclip size={17}/>
+                  <input
+                    type="file"
+                    multiple
+                    hidden
+                    onChange={e => {
+                      void attach(e.target.files)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+
+                <button
+                  className={`icon-button ${listening ? 'recording' : ''}`}
+                  title="Voice input"
+                  onClick={speak}
+                >
+                  <Mic size={17}/>
+                </button>
+              </div>
+
+              <textarea
+                rows={2}
+                value={text}
+                disabled={conv.status === 'paused'}
+                placeholder={conv.status === 'paused' ? 'This conversation is paused.' : 'Message your AI team…'}
+                onChange={e => setText(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send()
+                }}
+              />
+
+              <div className="chat2-composer-bottom">
+                <small>Ctrl + Enter to send</small>
+                <button
+                  className="chat2-send-button"
+                  disabled={busy || conv.status === 'paused' || (!text.trim() && !pending.length)}
+                  onClick={() => void send()}
+                  title="Send message"
+                >
+                  <Send size={17}/>
+                </button>
+              </div>
+            </footer>
+          </>
+        )}
+      </section>
+    </div>
+  )
 }
