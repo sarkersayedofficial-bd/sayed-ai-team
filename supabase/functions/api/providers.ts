@@ -8,7 +8,13 @@ export const PRESETS: Record<string, { base: string; mention: string }> = {
   anthropic: { base: 'https://api.anthropic.com/v1', mention: 'claude' },
   perplexity: { base: 'https://api.perplexity.ai', mention: 'perplexity' },
   mistral: { base: 'https://api.mistral.ai/v1', mention: 'mistral' },
-}
+  xai: { base: 'https://api.x.ai/v1', mention: 'grok' },
+  deepseek: { base: 'https://api.deepseek.com', mention: 'deepseek' },
+  together: { base: 'https://api.together.xyz/v1', mention: 'together' },
+  fireworks: { base: 'https://api.fireworks.ai/inference/v1', mention: 'fireworks' },
+  cerebras: { base: 'https://api.cerebras.ai/v1', mention: 'cerebras' },
+  sambanova: { base: 'https://api.sambanova.ai/v1', mention: 'sambanova' },
+  deepinfra: { base: 'https://api.deepinfra.com/v1/openai', mention: 'deepinfra' },
 export type Conn = { provider_id: string; enc_key: string; model: string | null; models: string[]; extra: { base?: string; name?: string; mention?: string; type?: string; logo?: string } }
 
 export const headers = (provider: string, key: string): Record<string, string> => ({

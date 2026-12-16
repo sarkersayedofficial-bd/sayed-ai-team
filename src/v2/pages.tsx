@@ -8,13 +8,20 @@ type Settings = { workspace_name: string; github_agents: string[]; github_login:
 type Project = { id: string; name: string }
 
 const PROVIDERS = [
-  { id: 'gemini', name: 'Google Gemini', tier: 'Free tier', key: 'https://aistudio.google.com/apikey', billing: 'https://aistudio.google.com/usage' },
-  { id: 'groq', name: 'Groq', tier: 'Free tier', key: 'https://console.groq.com/keys', billing: 'https://console.groq.com/settings/billing' },
-  { id: 'openrouter', name: 'OpenRouter', tier: 'Free models', key: 'https://openrouter.ai/keys', billing: 'https://openrouter.ai/settings/credits' },
-  { id: 'mistral', name: 'Mistral', tier: 'Free tier', key: 'https://console.mistral.ai/api-keys', billing: 'https://console.mistral.ai/billing' },
+  { id: 'gemini', name: 'Google Gemini', tier: 'Free / Paid', key: 'https://aistudio.google.com/apikey', billing: 'https://aistudio.google.com/usage' },
+  { id: 'groq', name: 'Groq', tier: 'Free / Paid', key: 'https://console.groq.com/keys', billing: 'https://console.groq.com/settings/billing' },
+  { id: 'openrouter', name: 'OpenRouter', tier: 'Free / Paid', key: 'https://openrouter.ai/keys', billing: 'https://openrouter.ai/settings/credits' },
+  { id: 'mistral', name: 'Mistral', tier: 'Free / Paid', key: 'https://console.mistral.ai/api-keys', billing: 'https://console.mistral.ai/billing' },
   { id: 'openai', name: 'OpenAI (ChatGPT)', tier: 'Paid', key: 'https://platform.openai.com/api-keys', billing: 'https://platform.openai.com/settings/organization/billing' },
   { id: 'anthropic', name: 'Anthropic (Claude)', tier: 'Paid', key: 'https://console.anthropic.com/settings/keys', billing: 'https://console.anthropic.com/settings/billing' },
   { id: 'perplexity', name: 'Perplexity', tier: 'Paid', key: 'https://www.perplexity.ai/settings/api', billing: 'https://www.perplexity.ai/settings/api' },
+  { id: 'xai', name: 'xAI (Grok)', tier: 'Paid', key: 'https://console.x.ai/', billing: 'https://console.x.ai/' , logo: 'https://cdn.simpleicons.org/x' },
+  { id: 'deepseek', name: 'DeepSeek', tier: 'Paid / API credits', key: 'https://platform.deepseek.com/api_keys', billing: 'https://platform.deepseek.com/usage', logo: 'https://cdn.simpleicons.org/deepseek' },
+  { id: 'together', name: 'Together AI', tier: 'Pay as you go', key: 'https://api.together.ai/settings/api-keys', billing: 'https://api.together.ai/billing', logo: 'https://cdn.simpleicons.org/together' },
+  { id: 'fireworks', name: 'Fireworks AI', tier: 'Pay as you go', key: 'https://fireworks.ai/account/api-keys', billing: 'https://fireworks.ai/account/usage', logo: 'https://cdn.simpleicons.org/fireworks' },
+  { id: 'cerebras', name: 'Cerebras', tier: 'Free / Paid', key: 'https://cloud.cerebras.ai/', billing: 'https://cloud.cerebras.ai/', logo: 'https://cdn.simpleicons.org/cerebras' },
+  { id: 'sambanova', name: 'SambaNova', tier: 'Free / Paid', key: 'https://cloud.sambanova.ai/', billing: 'https://cloud.sambanova.ai/', logo: 'https://cdn.simpleicons.org/sambanova' },
+  { id: 'deepinfra', name: 'DeepInfra', tier: 'Pay as you go', key: 'https://deepinfra.com/dash/api_keys', billing: 'https://deepinfra.com/dash', logo: 'https://cdn.simpleicons.org/deepinfra' },
 ]
 const agentOf = (c: Connection) => c.provider_id === 'openai' ? 'chatgpt' : c.provider_id === 'anthropic' ? 'claude' : c.extra?.mention ?? c.provider_id
 const useConnections = (owner: string) => useRows<Connection>(() => supabase!.rpc('list_connections', { p_owner: owner }), [owner])
@@ -54,7 +61,10 @@ export function Store({ owner, onToast }: { owner: string; onToast: Toast }) {
     if (error) onToast(error.message); else await load()
   }
   const card = (id: string, name: string, c: Connection | undefined) => <>
-    <div className="row"><Logo id={c?.extra?.type === 'mcp' ? 'mcp' : id} src={c?.extra?.logo}/><b>{name}</b>{c && <span className="tag">Connected {c.key_hint}</span>}</div>
+    <div className="row"><Logo
+  id={c?.extra?.type === 'mcp' ? 'mcp' : id}
+  src={c?.extra?.logo ?? PROVIDERS.find(p => p.id === id)?.logo}
+/><b>{name}</b>{c && <span className="tag">Connected {c.key_hint}</span>}</div>
     {c && c.extra?.type !== 'mcp' && <select value={c.model ?? ''} onChange={e => void pin(id, e.target.value)}><option value="">Auto (best model)</option>{c.models.map(m => <option key={m}>{m}</option>)}</select>}
     {c && <button className="danger-button" onClick={() => void remove(id)}>Disconnect</button>}
   </>
@@ -260,4 +270,208 @@ export function Library({ owner, isModerator, onToast }: { owner: string; isMode
         </div>
     }
   </div>
+}
+
+type UsageRow = {
+  provider_id: string
+  tokens_in: number | null
+  tokens_out: number | null
+  status: string
+  created_at: string
+}
+
+export function Limits({ owner }: { owner: string }) {
+  const { rows: connections, load: loadConnections } = useConnections(owner)
+  const [usage, setUsage] = useState<UsageRow[]>([])
+  const [credit, setCredit] = useState<Record<string, unknown> | null>(null)
+  const [updatedAt, setUpdatedAt] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState('all')
+
+  const refresh = async () => {
+    const monthStart = new Date()
+    monthStart.setDate(1)
+    monthStart.setHours(0, 0, 0, 0)
+
+    const { data, error } = await supabase!.from('ai_usage_log')
+      .select('provider_id,tokens_in,tokens_out,status,created_at')
+      .eq('user_id', owner)
+      .gte('created_at', monthStart.toISOString())
+      .order('created_at', { ascending: false })
+      .limit(3000)
+
+    if (!error) setUsage((data ?? []) as UsageRow[])
+    setUpdatedAt(new Date().toLocaleTimeString())
+    setLoading(false)
+    await loadConnections()
+  }
+
+  useEffect(() => {
+    void refresh()
+    const timer = window.setInterval(() => void refresh(), 30000)
+    return () => window.clearInterval(timer)
+  }, [owner])
+
+  useEffect(() => {
+    if (connections.some(c => c.provider_id === 'openrouter')) {
+      api<Record<string, unknown>>('credit')
+        .then(setCredit)
+        .catch(() => setCredit(null))
+    } else {
+      setCredit(null)
+    }
+  }, [connections])
+
+  const connected = (id: string) =>
+    connections.find(c => c.provider_id === id)
+
+  const totals = (id: string) =>
+    usage.filter(u => u.provider_id === id).reduce((a, u) => ({
+      input: a.input + (u.tokens_in ?? 0),
+      output: a.output + (u.tokens_out ?? 0),
+      calls: a.calls + 1,
+      errors: a.errors + (u.status === 'ok' ? 0 : 1),
+    }), { input: 0, output: 0, calls: 0, errors: 0 })
+
+  const shownProviders = PROVIDERS.filter(p =>
+    filter === 'all' ||
+    (filter === 'connected' ? !!connected(p.id) : !connected(p.id))
+  )
+
+  const allInput = usage.reduce((n, u) => n + (u.tokens_in ?? 0), 0)
+  const allOutput = usage.reduce((n, u) => n + (u.tokens_out ?? 0), 0)
+
+  const openRouterCredit = Number(credit?.limit_remaining ?? NaN)
+  const openRouterUsage = Number(credit?.usage ?? NaN)
+
+  return (
+    <div className="limits-page">
+      <Title sub="Monitor connected AI providers, application usage and available account information.">
+        Limits & Billing
+      </Title>
+
+      <section className="limits-summary">
+        <div>
+          <span>THIS MONTH · APP TRACKED</span>
+          <strong>{(allInput + allOutput).toLocaleString()} <small>tokens</small></strong>
+          <p>{usage.length.toLocaleString()} recorded API calls</p>
+        </div>
+        <div>
+          <span>INPUT TOKENS</span>
+          <strong>{allInput.toLocaleString()}</strong>
+          <p>Application usage records</p>
+        </div>
+        <div>
+          <span>OUTPUT TOKENS</span>
+          <strong>{allOutput.toLocaleString()}</strong>
+          <p>Application usage records</p>
+        </div>
+      </section>
+
+      <div className="limits-toolbar">
+        <div>
+          <h2>AI Providers</h2>
+          <p>All providers remain visible, including unconnected providers.</p>
+        </div>
+        <button className="limits-refresh" onClick={() => void refresh()}>
+          {loading ? 'Loading…' : 'Refresh data'}
+        </button>
+      </div>
+
+      <div className="limits-filter">
+        <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>
+          All providers ({PROVIDERS.length})
+        </button>
+        <button className={filter === 'connected' ? 'active' : ''} onClick={() => setFilter('connected')}>
+          Connected ({PROVIDERS.filter(p => !!connected(p.id)).length})
+        </button>
+        <button className={filter === 'disconnected' ? 'active' : ''} onClick={() => setFilter('disconnected')}>
+          Not connected
+        </button>
+      </div>
+
+      <div className="limits-provider-grid">
+        {shownProviders.map(p => {
+          const c = connected(p.id)
+          const t = totals(p.id)
+
+          return (
+            <article className="limits-provider-card" key={p.id}>
+              <div className="limits-provider-head">
+                <Logo id={p.id} src={'logo' in p ? p.logo : undefined} size={29}/>
+                <div className="limits-provider-name">
+                  <b>{p.name}</b>
+                  <small>{p.tier}</small>
+                </div>
+                <span className={c ? 'limits-status is-connected' : 'limits-status'}>
+                  {c ? 'Connected' : 'Not connected'}
+                </span>
+              </div>
+
+              <div className="limits-metrics">
+                <div><small>Input tokens</small><b>{t.input.toLocaleString()}</b></div>
+                <div><small>Output tokens</small><b>{t.output.toLocaleString()}</b></div>
+                <div><small>API calls</small><b>{t.calls.toLocaleString()}</b></div>
+              </div>
+
+              <div className="limits-provider-foot">
+                <span>{c ? 'Application usage records' : 'Connect in AI Store'}</span>
+                <a href={p.billing} target="_blank" rel="noreferrer">
+                  Provider dashboard ↗
+                </a>
+              </div>
+
+              {p.id === 'openrouter' && c && (
+                <div className="limits-live-credit">
+                  <b>OpenRouter live account data</b>
+                  <span>
+                    {Number.isFinite(openRouterCredit)
+                      ? `Remaining credit: $${openRouterCredit.toFixed(2)}`
+                      : 'Credit balance not reported'}
+                  </span>
+                  <span>
+                    {Number.isFinite(openRouterUsage)
+                      ? `Account usage: $${openRouterUsage.toFixed(2)}`
+                      : 'Account usage not reported'}
+                  </span>
+                </div>
+              )}
+
+              {c && p.id !== 'openrouter' && (
+                <p className="limits-provider-note">
+                  Provider account billing data is not available through this dashboard yet.
+                  Token totals show Sayed AI Team application logs, not the provider's full account usage.
+                </p>
+              )}
+
+              {!c && (
+                <p className="limits-provider-note">
+                  No API connection found. Add this provider from AI Store.
+                </p>
+              )}
+            </article>
+          )
+        })}
+      </div>
+
+      <section className="limits-model-family">
+        <h2>Model ecosystems</h2>
+        <div className="limits-model-row">
+          <Logo id="meta" src="https://cdn.simpleicons.org/meta" size={28}/>
+          <div>
+            <b>Meta Llama</b>
+            <small>Hosted through OpenRouter, Groq, Together AI and other providers.</small>
+          </div>
+          <span className="limits-status">Hosted models</span>
+        </div>
+        <p>
+          Meta Llama is a model family. API access and billing are managed by the hosting provider.
+        </p>
+      </section>
+
+      <p className="limits-updated">
+        Auto-refresh every 30 seconds · Last checked: {updatedAt || '—'}
+      </p>
+    </div>
+  )
 }
