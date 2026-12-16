@@ -289,16 +289,6 @@ type Mem = {
   source: string
 }
 
-
-type Mem = {
-  id: string
-  agent_id: string | null
-  kind: string
-  title: string
-  content: string
-  source: string
-}
-
 export function AgentMemory({ owner, onToast }: { owner: string; onToast: Toast }) {
   const { rows, load } = useRows<Mem>(
     () => supabase!
