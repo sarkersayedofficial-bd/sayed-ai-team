@@ -15,6 +15,8 @@ export const PRESETS: Record<string, { base: string; mention: string }> = {
   cerebras: { base: 'https://api.cerebras.ai/v1', mention: 'cerebras' },
   sambanova: { base: 'https://api.sambanova.ai/v1', mention: 'sambanova' },
   deepinfra: { base: 'https://api.deepinfra.com/v1/openai', mention: 'deepinfra' },
+}
+
 export type Conn = { provider_id: string; enc_key: string; model: string | null; models: string[]; extra: { base?: string; name?: string; mention?: string; type?: string; logo?: string } }
 
 export const headers = (provider: string, key: string): Record<string, string> => ({
