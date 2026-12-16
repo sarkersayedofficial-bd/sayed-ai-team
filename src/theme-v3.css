@@ -4975,3 +4975,146 @@ select {
     font-size: 11px;
   }
 }
+
+export function Library({ owner, isModerator, onToast }: { owner: string; isModerator: boolean; onToast: Toast }) {
+  const { rows, load } = useFiles(owner)
+  const [filter, setFilter] = useState('all')
+  const [search, setSearch] = useState('')
+
+  const used = rows.reduce((n, f) => n + f.size_bytes, 0)
+  const percent = Math.min(100, Math.round(used / FREE_STORAGE * 100))
+
+  const filtered = rows.filter(f => {
+    const matchesFilter = filter === 'all' || f.source === filter
+    const matchesSearch = f.name.toLowerCase().includes(search.toLowerCase())
+    return matchesFilter && matchesSearch
+  })
+
+  const remove = async (f: LibraryFile) => {
+    if (!confirm(`${f.name} delete korbe?`)) return
+
+    const storage = await supabase!.storage.from('library').remove([f.storage_path])
+    if (storage.error) return onToast(storage.error.message)
+
+    const { error } = await supabase!.from('library_files').delete().eq('id', f.id)
+    if (error) onToast(error.message)
+    else await load()
+  }
+
+  const extension = (name: string) => {
+    const ext = name.split('.').pop()?.toUpperCase()
+    return ext && ext !== name.toUpperCase() ? ext.slice(0, 5) : 'FILE'
+  }
+
+  return <div className="library-page">
+    <Title sub="Your shared workspace for uploads, AI-generated resources and project files.">
+      Cloud Library
+    </Title>
+
+    <section className="library-storage">
+      <div className="library-storage-top">
+        <div>
+          <span className="library-eyebrow">CLOUD STORAGE</span>
+          <h2>{size(used)} <small>/ 1 GB</small></h2>
+          <p>{rows.length} files stored in your workspace</p>
+        </div>
+        <div className="library-storage-icon">☁</div>
+      </div>
+
+      <div className="library-storage-track">
+        <div style={{ width: `${percent}%` }} />
+      </div>
+
+      <div className="library-storage-foot">
+        <span>{percent}% used</span>
+        <span>{size(Math.max(0, FREE_STORAGE - used))} available</span>
+      </div>
+    </section>
+
+    {used > FREE_STORAGE * 0.8 &&
+      <div className="library-warning">
+        <b>Storage running low</b>
+        <p>Storage 80% par hoye geche. Purono file delete koro.</p>
+      </div>
+    }
+
+    <div className="library-toolbar">
+      <div>
+        <span className="library-eyebrow">YOUR FILES</span>
+        <h2>All resources</h2>
+      </div>
+
+      <span className="library-file-count">{filtered.length} files</span>
+    </div>
+
+    <div className="library-filters">
+      <input
+        type="search"
+        placeholder="Search files by name..."
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+      />
+
+      <select value={filter} onChange={e => setFilter(e.target.value)}>
+        <option value="all">All files</option>
+        <option value="ai">Shared by AI</option>
+        <option value="upload">My uploads</option>
+      </select>
+    </div>
+
+    {filtered.length === 0
+      ? <div className="library-empty">
+          <div className="library-empty-icon">☁</div>
+          <b>{rows.length === 0 ? 'Your library is empty' : 'No matching files'}</b>
+          <p>
+            {rows.length === 0
+              ? 'Files uploaded to your workspace or shared by AI will appear here.'
+              : 'Try another search term or change the file filter.'}
+          </p>
+        </div>
+      : <div className="library-file-list">
+          {filtered.map(f =>
+            <article className="library-file" key={f.id}>
+              <div className="library-file-icon">
+                {extension(f.name)}
+              </div>
+
+              <div className="library-file-info">
+                <button
+                  className="library-file-name"
+                  onClick={() => void download(f.storage_path, f.name).catch(e => onToast(e.message))}
+                  title="Download file"
+                >
+                  {f.name}
+                </button>
+
+                <div className="library-file-meta">
+                  <span>{size(f.size_bytes)}</span>
+                  <span>{f.source === 'ai' ? 'Shared by AI' : 'My upload'}</span>
+                  {f.agent_id && <span>{f.agent_id}</span>}
+                  <span>{when(f.created_at)}</span>
+                </div>
+              </div>
+
+              <button
+                className="library-download"
+                onClick={() => void download(f.storage_path, f.name).catch(e => onToast(e.message))}
+              >
+                Download
+              </button>
+
+              {!isModerator &&
+                <button
+                  className="library-delete"
+                  onClick={() => void remove(f)}
+                  title="Delete file"
+                >
+                  Delete
+                </button>
+              }
+            </article>
+          )}
+        </div>
+    }
+  </div>
+}
