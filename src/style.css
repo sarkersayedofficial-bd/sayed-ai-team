@@ -68,3 +68,75 @@
 .chat2{display:grid;grid-template-columns:220px 1fr;gap:12px;height:calc(100vh - 140px);min-height:460px}.chat2-history,.chat2-main{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:0}.chat2-history{overflow:auto;display:flex;flex-direction:column;gap:6px}.chat2-history>button:not(.primary-button){background:none;border:0;color:var(--text);text-align:left;padding:8px;border-radius:8px;flex-shrink:0}.chat2-history>button.active{background:var(--panel2)}.chat2-history b,.chat2-history small{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat2-history small{color:var(--muted);font-size:10px}.chat2-main{display:flex;flex-direction:column;gap:8px;min-width:0}.chat2-main header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chat2-main header b{flex:1}.chat2-messages{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px}.chat2-messages article{background:var(--panel2);border-radius:10px;padding:10px;max-width:90%;align-self:flex-start}.chat2-messages article.user{align-self:flex-end;background:#2b2850}.chat2-messages p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;font-size:13px}.chat2-messages small,.chat2-messages em{color:var(--muted);font-size:10px}.chat2-messages em{display:block}.chat2-main footer{display:flex;gap:8px;align-items:flex-end}.chat2-main footer textarea{flex:1;resize:none}.recording{color:#ff7777!important}.file-chip{background:var(--panel);border:1px solid var(--line);border-radius:20px;color:var(--text);font-size:11px;padding:4px 9px}.chat2-start{margin:auto;display:flex;flex-direction:column;gap:12px;width:min(360px,100%)}
 .infographic{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.infographic .hub{border:1px solid var(--accent);border-radius:30px;padding:14px 18px;font-weight:700}.infographic .node{display:flex;flex-direction:column;align-items:center;gap:6px;width:90px;padding:10px;border:1px dashed var(--line);border-radius:12px;opacity:.4}.infographic .node.on{opacity:1;border-style:solid}
 @media(max-width:760px){.chat2{grid-template-columns:1fr;height:auto}.chat2-history{max-height:170px}.chat2-main{height:75vh}.nav-list{display:flex;flex-wrap:wrap}}
+
+/* ACCESS & SECURITY — PHASE 5 */
+
+.access-dashboard{width:100%;max-width:1100px}
+.access-dashboard-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:24px 26px;border:1px solid #38344e;border-radius:16px;background:radial-gradient(ellipse at 85% 20%,#6559a42d,transparent 45%),linear-gradient(115deg,#1b2030,#1a1c2d);margin-bottom:18px}
+.access-dashboard-hero h1{font:600 29px 'Space Grotesk';letter-spacing:-1px;margin:9px 0 7px}
+.access-dashboard-hero p{color:#aab2c3;font-size:12px;margin:0;line-height:1.6}
+.access-dashboard-badge{display:flex;align-items:center;gap:8px;border:1px solid #3a4053;background:#202638;border-radius:30px;padding:9px 12px;color:#c4baff;font-size:9px;font-weight:700;letter-spacing:1px;white-space:nowrap}
+.access-live-dot{height:7px;width:7px;border-radius:50%;background:#85d8a9;box-shadow:0 0 0 4px #85d8a91a}
+.access-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:17px 0}
+.access-summary-card{border:1px solid #293142;background:#151a26;border-radius:12px;padding:16px}
+.access-summary-card>span,.access-summary-card>small{display:block;color:#9ba5b7;font-size:10px}
+.access-summary-card>strong{display:block;font:600 27px 'Space Grotesk';margin:8px 0 3px}
+.access-summary-card>small{font-size:9px;color:#788498}
+.access-group{margin-top:25px}
+.access-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.access-section-heading h3{font:600 17px 'Space Grotesk';margin:0 0 5px}
+.access-section-heading p{font-size:10px;color:#8994a8;margin:0}
+.access-count{border:1px solid #343c50;background:#1b2230;color:#c2b8ff;padding:6px 10px;border-radius:20px;font-size:9px;white-space:nowrap}
+.access-invite{display:flex;gap:9px;padding:13px;border:1px solid #30384a;background:#141a26;border-radius:12px}
+.access-invite input{flex:1;min-width:0;background:#101520;border:1px solid #343e51;border-radius:9px;color:#edf0f8;padding:10px 12px;font-size:11px;outline:none}
+.access-invite input:focus,.access-auth-card input:focus{border-color:#a99cff;box-shadow:0 0 0 3px #a99cff18}
+.access-note{color:#aeb8ca;font-size:11px;line-height:1.6}
+.access-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px 15px;margin-top:12px;border:1px dashed #343d50;border-radius:12px;background:#141a24}
+.access-empty-icon{width:35px;height:35px;border:1px solid #514b78;background:#282640;color:#c1b5ff;border-radius:11px;display:grid;place-items:center;font-size:19px;margin-bottom:10px}
+.access-empty strong{font-size:12px}
+.access-empty p{font-size:10px;color:#8792a6;margin:5px 0 0}
+.access-card{background:linear-gradient(145deg,#191f2c,#151a25);border:1px solid #30384a;border-radius:13px;padding:15px;margin-top:11px;overflow:hidden}
+.access-head{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.access-member-info{display:flex;align-items:center;gap:11px;min-width:0}
+.access-member-avatar{width:37px;height:37px;flex:0 0 37px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#b9adff,#83d9c3);color:#171727;font:700 14px 'Space Grotesk'}
+.access-member-info>div:last-child{min-width:0}
+.access-member-info b{display:block;font-size:11px;overflow-wrap:anywhere}
+.access-member-info small{display:block;color:#8792a6;font-size:9px;margin-top:4px;line-height:1.5}
+.access-status{display:inline-flex;margin-top:7px;padding:4px 7px;border-radius:20px;font-size:8px;font-weight:700}
+.access-status.active{background:#193328;color:#8bdbb2}
+.access-status.pending{background:#342d20;color:#e4c58a}
+.access-actions{display:flex;gap:7px;flex-wrap:wrap}
+.access-history{border-top:1px solid #2b3343;margin-top:15px;padding-top:12px}
+.access-history-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.access-history-heading strong{font-size:10px}
+.access-history-heading span{font-size:9px;color:#8490a4}
+.access-table-wrap{overflow-x:auto}
+.access-table{width:100%;border-collapse:collapse;font-size:10px;min-width:400px}
+.access-table th,.access-table td{text-align:left;padding:9px 8px;border-top:1px solid #293142;line-height:1.5}
+.access-table th{color:#8994a8;font-size:9px;font-weight:600}
+.access-table td{color:#c4cbd8}
+.access-auth-card{width:min(440px,calc(100% - 30px));padding:30px!important;border:1px solid #35334d!important;background:radial-gradient(ellipse at 85% 0,#5d53812b,transparent 45%),#171c29!important;box-shadow:0 25px 80px #0005}
+.access-brand-mark{width:43px;height:43px;border-radius:13px;background:linear-gradient(135deg,#b9adff,#83d9c3);color:#171727;display:grid;place-items:center;font:700 20px 'Space Grotesk';margin-bottom:22px;box-shadow:0 8px 25px #a99cff28}
+.access-auth-card h1{font:600 27px 'Space Grotesk';letter-spacing:-.8px;margin:9px 0}
+.access-description{font-size:11px;color:#9ba5b7;line-height:1.7;margin:0 0 20px}
+.access-email{padding:11px 12px;border:1px solid #30394a;background:#111723;border-radius:9px;margin-bottom:18px}
+.access-email span,.access-email strong{display:block}
+.access-email span{font-size:8px;color:#8490a4;letter-spacing:1.2px;margin-bottom:6px}
+.access-email strong{font-size:11px;overflow-wrap:anywhere}
+.access-auth-card .field{display:block;margin:14px 0}
+.access-auth-card .field span{display:block;font-size:10px;color:#b6bfd0;margin-bottom:7px}
+.access-auth-card .field input{width:100%;height:42px;border:1px solid #343e51;border-radius:9px;background:#101520;color:#edf0f8;padding:0 12px;outline:none;font-size:11px}
+.access-auth-card .auth-submit{width:100%;margin-top:7px}
+.access-security-note{border-top:1px solid #30384a;margin-top:20px;padding-top:14px;color:#8e9aaf;font-size:9px;line-height:1.6}
+.access-security-note span{color:#a99cff;margin-right:7px}
+@media(max-width:650px){
+ .access-dashboard-hero{align-items:flex-start;flex-direction:column;padding:20px}
+ .access-dashboard-hero h1{font-size:24px}
+ .access-summary-grid{grid-template-columns:1fr}
+ .access-invite{flex-direction:column}
+ .access-invite button{width:100%}
+ .access-head{align-items:flex-start;flex-direction:column}
+ .access-actions{width:100%}
+ .access-actions button{flex:1}
+ .access-auth-card{padding:23px!important}
+}
