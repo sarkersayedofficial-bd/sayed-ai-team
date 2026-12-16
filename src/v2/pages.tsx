@@ -289,6 +289,16 @@ type Mem = {
   source: string
 }
 
+
+type Mem = {
+  id: string
+  agent_id: string | null
+  kind: string
+  title: string
+  content: string
+  source: string
+}
+
 export function AgentMemory({ owner, onToast }: { owner: string; onToast: Toast }) {
   const { rows, load } = useRows<Mem>(
     () => supabase!
@@ -314,41 +324,78 @@ export function AgentMemory({ owner, onToast }: { owner: string; onToast: Toast 
 
   return (
     <div className="agent-memory-page">
-      <Title sub="Review the information your AI agents have saved during conversations. Remove entries that are incorrect or no longer useful.">
+      <Title sub="Review information saved by your AI agents. Manage and remove memories that are no longer useful.">
         Agent Memory
       </Title>
 
-      {rows.length === 0 && (
-        <div className="memory-empty-state">
-          <b>No saved memories yet</b>
-          <p>Memories created by your AI agents will appear here.</p>
+      <div className="memory-summary">
+        <div>
+          <span>Total Memories</span>
+          <strong>{rows.length}</strong>
         </div>
+        <div>
+          <span>Memory Groups</span>
+          <strong>{groups.length}</strong>
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="memory-empty-state">
+          <div className="memory-empty-icon">✦</div>
+          <h3>No Saved Memories</h3>
+          <p>
+            Memories created by your AI agents will appear here.
+          </p>
+        </div>
+      ) : (
+        groups.map(group => (
+          <section className="agent-memory-group" key={group}>
+            <div className="memory-group-heading">
+              <h3>
+                {group === 'shared' ? 'Shared Memory' : group}
+              </h3>
+              <span>
+                {rows.filter(
+                  r => (r.agent_id ?? 'shared') === group
+                ).length} memories
+              </span>
+            </div>
+
+            <div className="memory-list">
+              {rows
+                .filter(r => (r.agent_id ?? 'shared') === group)
+                .map(memory => (
+                  <article className="agent-memory-item" key={memory.id}>
+                    <div className="memory-item-top">
+                      <div>
+                        <span className="memory-kind">
+                          {memory.kind}
+                        </span>
+                        <h4>{memory.title}</h4>
+                      </div>
+                      <button
+                        className="danger-button"
+                        onClick={() => void remove(memory.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+
+                    <p>{memory.content}</p>
+
+                    <div className="memory-item-footer">
+                      <span>Source: {memory.source}</span>
+                    </div>
+                  </article>
+                ))}
+            </div>
+          </section>
+        ))
       )}
-
-      {groups.map(g => (
-        <section className="agent-memory-group" key={g}>
-          <h3>{g === 'shared' ? 'Shared Memory' : g}</h3>
-
-          {rows
-            .filter(r => (r.agent_id ?? 'shared') === g)
-            .map(m => (
-              <article className="agent-memory-item" key={m.id}>
-                <b>{m.title}</b>
-                <p>{m.content}</p>
-                <small>{m.kind} · {m.source}</small>
-                <button
-                  className="danger-button"
-                  onClick={() => void remove(m.id)}
-                >
-                  Delete Memory
-                </button>
-              </article>
-            ))}
-        </section>
-      ))}
     </div>
   )
 }
+
 
 type Schedule = { id: string; title: string; agent_id: string; prompt: string; every_hours: number; next_run_at: string; enabled: boolean; send_telegram: boolean; last_error: string | null }
 export function Automations({ owner, onToast }: { owner: string; onToast: Toast }) {

@@ -5389,3 +5389,147 @@ select {
     padding: 8px;
   }
 }
+
+/* Phase 12C — Agent Memory */
+
+.agent-memory-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.memory-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.memory-summary > div {
+  padding: 20px;
+  border: 1px solid var(--border, rgba(255,255,255,.1));
+  border-radius: 16px;
+  background: var(--card, rgba(255,255,255,.04));
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.memory-summary span,
+.memory-group-heading > span {
+  color: var(--muted, #9ca3af);
+  font-size: 12px;
+}
+
+.memory-summary strong {
+  font-size: 27px;
+  font-weight: 700;
+}
+
+.memory-empty-state {
+  padding: 48px 20px;
+  text-align: center;
+  border: 1px dashed var(--border, rgba(255,255,255,.16));
+  border-radius: 18px;
+  background: var(--card, rgba(255,255,255,.03));
+}
+
+.memory-empty-icon {
+  font-size: 32px;
+  margin-bottom: 12px;
+}
+
+.memory-empty-state h3 {
+  margin: 0 0 8px;
+}
+
+.memory-empty-state p {
+  color: var(--muted, #9ca3af);
+  margin: 0;
+}
+
+.agent-memory-group {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.memory-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.memory-group-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.memory-list {
+  display: grid;
+  gap: 12px;
+}
+
+.agent-memory-item {
+  padding: 18px;
+  border: 1px solid var(--border, rgba(255,255,255,.1));
+  border-radius: 15px;
+  background: var(--card, rgba(255,255,255,.04));
+}
+
+.memory-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.memory-item-top h4 {
+  margin: 7px 0 0;
+  font-size: 15px;
+}
+
+.memory-kind {
+  color: var(--muted, #a5a5a5);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+
+.agent-memory-item > p {
+  color: var(--text, #e5e7eb);
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 15px 0;
+}
+
+.memory-item-footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--border, rgba(255,255,255,.08));
+  color: var(--muted, #9ca3af);
+  font-size: 11px;
+}
+
+.agent-memory-item .danger-button {
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .memory-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .memory-summary > div {
+    padding: 15px;
+  }
+
+  .agent-memory-item {
+    padding: 14px;
+  }
+
+  .memory-item-top {
+    flex-direction: column;
+  }
+}
