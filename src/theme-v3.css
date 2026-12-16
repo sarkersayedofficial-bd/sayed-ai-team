@@ -532,3 +532,147 @@ select:focus {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* V3 FINAL — Navigation and Global UI Foundation */
+
+.sidebar {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.nav-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  align-content: start;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #46516b transparent;
+  padding: 4px 8px 14px;
+  margin: 16px 0 12px;
+}
+
+.nav-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.nav-list::-webkit-scrollbar-thumb {
+  background: #46516b;
+  border-radius: 20px;
+}
+
+.nav-item {
+  min-height: 42px;
+  flex: 0 0 auto;
+}
+
+.sidebar-bottom {
+  flex: 0 0 auto;
+  padding-top: 8px;
+  background: linear-gradient(180deg, transparent, #0a0e19 16%);
+}
+
+.content {
+  width: 100%;
+  min-width: 0;
+}
+
+.content > * {
+  min-width: 0;
+}
+
+.content h2,
+.content h3,
+.content h4 {
+  letter-spacing: -.025em;
+}
+
+.v2-title {
+  margin-bottom: 24px;
+}
+
+.v2-title h1 {
+  line-height: 1.12;
+}
+
+.v2-title p {
+  max-width: 720px;
+}
+
+.v2-grid {
+  align-items: stretch;
+}
+
+.v2-card,
+.v2-line,
+.memory-card,
+.audit-card,
+.budget-card,
+.project-card,
+.task-list-panel,
+.task-detail-panel,
+.team-chat-panel,
+.team-control-panel {
+  min-width: 0;
+}
+
+.v2-line {
+  overflow-wrap: anywhere;
+}
+
+.content table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.content pre {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.content img,
+.content video,
+.content iframe {
+  max-width: 100%;
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Mobile navigation */
+
+@media (max-width: 760px) {
+  .sidebar {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .nav-list {
+    flex: none;
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    margin: 12px 0;
+    padding: 4px 8px 10px;
+  }
+
+  .sidebar-bottom {
+    display: none;
+  }
+
+  .main {
+    margin-left: 0;
+  }
+}
