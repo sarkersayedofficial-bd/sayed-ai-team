@@ -46,7 +46,7 @@ export async function download(path: string, name: string) {
 }
 
 export async function upload(owner: string, file: File, conversationId: string | null) {
-  if (file.size > 5_000_000) throw new Error('5 MB-er beshi file dewa jabe na')
+  if (file.size > 5_000_000) throw new Error('Files larger than 5 MB are not supported.')
   const name = file.name.replace(/[^\w.-]+/g, '_').slice(-120)
   const path = `${owner}/up/${crypto.randomUUID()}-${name}`
   const up = await supabase!.storage.from('library').upload(path, file)
