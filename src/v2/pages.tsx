@@ -235,7 +235,7 @@ export function Home({ owner, projects, hook, go }: { owner: string; projects: P
     `${agent}: ${memories.rows.filter(memory => (memory.agent_id ?? 'shared') === agent).length}`
   ).join(' · ')
 
-  const integrations = [
+  const integrations: { id: string; name: string; on: boolean; src?: string }[] = [
     { id: 'supabase', name: 'Supabase', on: true },
     { id: 'cloudflare', name: 'Cloudflare', on: true },
     { id: 'github', name: 'GitHub', on: !!hook.settings.github_login },
