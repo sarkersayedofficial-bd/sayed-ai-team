@@ -68,11 +68,11 @@ export function Store({ owner, onToast }: { owner: string; onToast: Toast }) {
     {c && c.extra?.type !== 'mcp' && <select value={c.model ?? ''} onChange={e => void pin(id, e.target.value)}><option value="">Auto (best model)</option>{c.models.map(m => <option key={m}>{m}</option>)}</select>}
     {c && <button className="danger-button" onClick={() => void remove(id)}>Disconnect</button>}
   </>
-  return <><Title sub="Key encrypted hoye server-e thake. Browser-e ar ferot ashe na.">AI Store</Title>
+  return <><Title sub="Connect AI providers securely. API keys are encrypted on the server and are never returned to your browser.">AI Store</Title>
     <div className="v2-grid">{PROVIDERS.map(p => <div className="v2-card" key={p.id}>
       {card(p.id, p.name, rows.find(r => r.provider_id === p.id))}
       <form className="row" onSubmit={e => { e.preventDefault(); void connect(p.id, { provider: p.id, key: keys[p.id] }) }}><input type="password" autoComplete="off" required placeholder="API key" value={keys[p.id] ?? ''} onChange={e => setKeys(k => ({ ...k, [p.id]: e.target.value }))}/><button className="primary-button" disabled={busy === p.id}>{busy === p.id ? '…' : 'Save'}</button></form>
-      <small>{p.tier} · <a href={p.key} target="_blank" rel="noreferrer">Key nao</a></small>
+      <small>{p.tier} · <a href={p.key} target="_blank" rel="noreferrer">Get API key</a></small>
     </div>)}
     {rows.filter(r => r.extra?.type).map(r => <div className="v2-card" key={r.provider_id}>{card(r.provider_id, r.extra.name ?? r.provider_id, r)}</div>)}
     <form className="v2-card" onSubmit={e => { e.preventDefault(); void connect('custom', { provider: 'custom', ...custom }) }}>
@@ -279,16 +279,77 @@ type UsageRow = {
   status: string
   created_at: string
 }
-type Mem = { id: string; agent_id: string | null; kind: string; title: string; content: string; source: string }
-export function AgentMemory({ owner, onToast }: { owner: string; onToast: Toast }) {
-  const { rows, load } = useRows<Mem>(() => supabase!.from('agent_memories').select('*').eq('user_id', owner).order('created_at', { ascending: false }).limit(500), [owner])
-  const remove = async (id: string) => { const { error } = await supabase!.from('agent_memories').delete().eq('id', id); if (error) onToast(error.message); else await load() }
-  const groups = [...new Set(rows.map(r => r.agent_id ?? 'shared'))]
-  return <><Title sub="Chat theke protita AI nijer memory update kore. Bhul hole delete koro.">Agent Memory</Title>
-    {rows.length === 0 && <p className="muted">Ekhono kichu nei.</p>}
-    {groups.map(g => <section key={g}><h3>{g}</h3>{rows.filter(r => (r.agent_id ?? 'shared') === g).map(m => <div className="v2-line" key={m.id}><b>{m.title}</b><span>{m.content}</span><small>{m.kind} · {m.source}</small><button className="danger-button" onClick={() => void remove(m.id)}>Delete</button></div>)}</section>)}
-  </>
+
+type Mem = {
+  id: string
+  agent_id: string | null
+  kind: string
+  title: string
+  content: string
+  source: string
 }
+
+export function AgentMemory({ owner, onToast }: { owner: string; onToast: Toast }) {
+  const { rows, load } = useRows<Mem>(
+    () => supabase!
+      .from('agent_memories')
+      .select('*')
+      .eq('user_id', owner)
+      .order('created_at', { ascending: false })
+      .limit(500),
+    [owner]
+  )
+
+  const remove = async (id: string) => {
+    const { error } = await supabase!
+      .from('agent_memories')
+      .delete()
+      .eq('id', id)
+
+    if (error) onToast(error.message)
+    else await load()
+  }
+
+  const groups = [...new Set(rows.map(r => r.agent_id ?? 'shared'))]
+
+  return (
+    <div className="agent-memory-page">
+      <Title sub="Review the information your AI agents have saved during conversations. Remove entries that are incorrect or no longer useful.">
+        Agent Memory
+      </Title>
+
+      {rows.length === 0 && (
+        <div className="memory-empty-state">
+          <b>No saved memories yet</b>
+          <p>Memories created by your AI agents will appear here.</p>
+        </div>
+      )}
+
+      {groups.map(g => (
+        <section className="agent-memory-group" key={g}>
+          <h3>{g === 'shared' ? 'Shared Memory' : g}</h3>
+
+          {rows
+            .filter(r => (r.agent_id ?? 'shared') === g)
+            .map(m => (
+              <article className="agent-memory-item" key={m.id}>
+                <b>{m.title}</b>
+                <p>{m.content}</p>
+                <small>{m.kind} · {m.source}</small>
+                <button
+                  className="danger-button"
+                  onClick={() => void remove(m.id)}
+                >
+                  Delete Memory
+                </button>
+              </article>
+            ))}
+        </section>
+      ))}
+    </div>
+  )
+}
+
 type Schedule = { id: string; title: string; agent_id: string; prompt: string; every_hours: number; next_run_at: string; enabled: boolean; send_telegram: boolean; last_error: string | null }
 export function Automations({ owner, onToast }: { owner: string; onToast: Toast }) {
   const { rows, load } = useRows<Schedule>(() => supabase!.from('scheduled_tasks').select('*').eq('user_id', owner).order('next_run_at'), [owner])
