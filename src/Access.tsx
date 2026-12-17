@@ -185,12 +185,14 @@ function Group({
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [link, setLink] = useState('')
 
   const invite = async (address: string) => {
     setBusy(true)
     setNote('')
+    setLink('')
 
-    const { error } = await supabase!.functions.invoke('invite-member', {
+    const { data, error } = await supabase!.functions.invoke('invite-member', {
       body: { email: address, role }
     })
 
@@ -205,6 +207,11 @@ function Group({
     } else {
       setEmail('')
       onChanged()
+      const result = data as { emailSent?: boolean; link?: string; note?: string } | null
+      if (result && result.emailSent === false && result.link) {
+        message = 'The email could not be sent automatically. Copy this invitation link and send it to the person yourself.'
+        setLink(result.link)
+      }
     }
 
     setNote(message)
@@ -252,6 +259,7 @@ function Group({
       </form>
 
       {note && <p className="access-note">{note}</p>}
+      {link && <div className="access-link"><input readOnly value={link} onFocus={e => e.currentTarget.select()}/><button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(link).then(() => setNote('Invitation link copied.'))}>Copy link</button></div>}
 
       {members.length === 0 && (
         <div className="access-empty">

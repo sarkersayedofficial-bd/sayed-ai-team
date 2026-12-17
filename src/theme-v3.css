@@ -6077,3 +6077,68 @@ select {
     gap: 5px 9px;
   }
 }
+
+/* ---------- Atomic overview: two tilted orbits, AI logos revolve around "Your AI Team" ---------- */
+.overview-orbit { overflow: visible; }
+.atom { position: absolute; left: 50%; top: 50%; width: 330px; height: 330px; margin: -165px 0 0 -165px; --turn: 26s; }
+.atom-plane { position: absolute; inset: 0; transform: rotate(var(--tilt)); }
+.atom-plane-a { --tilt: -28deg; }
+.atom-plane-b { --tilt: 34deg; }
+.atom-ring { position: absolute; left: 12px; top: 87px; width: 306px; height: 156px; border-radius: 50%; border: 1px solid rgba(163, 153, 255, .34); }
+.atom-plane-b .atom-ring { border-color: rgba(91, 207, 220, .34); }
+.atom-core {
+  position: absolute; left: 50%; top: 50%; z-index: 4; width: 112px; height: 112px; margin: -56px 0 0 -56px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+  border: 1px solid rgba(183, 174, 255, .45); border-radius: 50%; color: #d9d4ff;
+  background: radial-gradient(circle at 35% 30%, #4a447f, #1a2038 78%);
+  box-shadow: 0 0 0 12px rgba(144, 127, 255, .06), 0 0 55px rgba(136, 119, 255, .32);
+  animation: overview-pulse 4s ease-in-out infinite;
+}
+.atom-core b { font-size: 11px; font-weight: 800; letter-spacing: .06em; line-height: 1.2; color: #fff; text-transform: uppercase; }
+.atom-plane-agents { pointer-events: none; }
+.atom-agent {
+  position: absolute; left: 0; top: 0; width: 46px; height: 46px; z-index: 3; pointer-events: auto;
+  offset-path: path('M 318 165 A 153 78 0 1 1 12 165 A 153 78 0 1 1 318 165 Z');
+  offset-anchor: 50% 50%; offset-rotate: 0deg;
+  animation: atom-run var(--turn) linear infinite;
+  animation-delay: calc(var(--turn) * -1 * var(--slot) / var(--on-orbit));
+}
+.atom-plane-b .atom-agent { animation-direction: reverse; animation-duration: 32s; animation-delay: calc(32s * -1 * var(--slot) / var(--on-orbit)); }
+.atom-agent-face {
+  width: 100%; height: 100%; display: grid; place-items: center; border-radius: 14px;
+  border: 1px solid rgba(174, 169, 255, .4); background: rgba(26, 34, 57, .96); box-shadow: 0 8px 26px rgba(0, 0, 0, .35);
+  transform: rotate(calc(var(--tilt) * -1));   /* keep logos upright while the plane is tilted */
+}
+.atom-plane-a .atom-agent-face { transform: rotate(28deg); }
+.atom-plane-b .atom-agent-face { transform: rotate(-34deg); }
+@keyframes atom-run { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@media (max-width: 760px) { .atom { transform: scale(.82); } }
+@media (prefers-reduced-motion: reduce) { .atom-agent, .atom-core { animation-play-state: paused; } }
+
+/* ---------- Notifications: red = warning / cancelled / failed, green = success ---------- */
+.toast { display: flex; align-items: center; gap: 10px; max-width: min(460px, calc(100vw - 32px)); }
+.toast span { flex: 1; line-height: 1.4; }
+.toast.toast-good { background: #0f2a1d; color: #c9f5dc; border: 1px solid #2f9e66; box-shadow: 0 15px 50px rgba(0,0,0,.4), 0 0 0 1px rgba(47,158,102,.25); }
+.toast.toast-good > svg { color: #46d68c; flex-shrink: 0; }
+.toast.toast-bad { background: #34141a; color: #ffd6d9; border: 1px solid #d64550; box-shadow: 0 15px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(214,69,80,.3); }
+.toast.toast-bad > svg { color: #ff6b75; flex-shrink: 0; }
+.toast-close { border: 0; background: transparent; color: inherit; opacity: .65; cursor: pointer; padding: 2px; display: grid; place-items: center; }
+.toast-close:hover { opacity: 1; }
+
+/* ---------- Plugins page + invite link ---------- */
+.plug-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+.plug-tabs button { border: 1px solid #343d50; background: #151a26; color: #b6bfd0; border-radius: 999px; padding: 8px 15px; font-size: 12px; }
+.plug-tabs button.on { border-color: #8f84d2; background: #2b2841; color: #fff; }
+.plug-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; border-radius: 999px; padding: 3px 10px; border: 1px solid; }
+.plug-status.ok { color: #7be0ab; border-color: #2f9e66; background: #0f2a1d; }
+.plug-status.bad { color: #ff9aa2; border-color: #d64550; background: #34141a; }
+.plug-status.wait { color: #e8c17c; border-color: #8a6a2c; background: #2b2314; }
+.plug-status.off { color: #a0a9bb; border-color: #3a4357; background: #171d29; }
+.plug-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.plug-row > .grow { flex: 1; min-width: 160px; }
+.plug-card small, .v2-card small { color: #8f9aac; }
+.plug-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.plug-table th, .plug-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #252d3d; vertical-align: top; }
+.plug-table th { color: #8f9aac; font-weight: 600; }
+.access-link { display: flex; gap: 8px; margin-top: 8px; }
+.access-link input { flex: 1; min-width: 0; }

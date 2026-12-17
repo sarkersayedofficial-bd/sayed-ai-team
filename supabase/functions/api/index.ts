@@ -129,9 +129,11 @@ Deno.serve(async req => {
     if (hook) { later(webhook(hook, body)); return reply({ ok: true }) }
 
     if (body.action === 'run_due') {
+      const given = req.headers.get('x-cron-secret') ?? ''
       const expected = Deno.env.get('CRON_SECRET') ?? ''
-      if (expected.length < 24) throw new Fail('Scheduler is disabled: CRON_SECRET is not configured.', 503, 'cron_disabled')
-      if (!same(req.headers.get('x-cron-secret') ?? '', expected)) throw new Fail('Invalid scheduler credentials.', 401, 'cron_auth')
+      const dbToken = must(await db.from('scheduler_state').select('token').eq('id', 1).maybeSingle())?.token ?? ''
+      const ok = given.length >= 24 && ((expected.length >= 24 && same(given, expected)) || (dbToken.length >= 24 && same(given, dbToken)))
+      if (!ok) throw new Fail('Invalid scheduler credentials.', 401, 'cron_auth')
       later(runDue())
       return reply({ ok: true })
     }
@@ -188,7 +190,7 @@ Deno.serve(async req => {
         const sa = await isSuper()
         return reply({
           version: VERSION, encryption: { app_key_configured: hasAppKey, version: encryptionVersion },
-          cron_secret_configured: (Deno.env.get('CRON_SECRET') ?? '').length >= 24,
+          scheduler: 'supabase_pg_cron',
           mail: { brevo: !!Deno.env.get('BREVO_API_KEY'), resend: !!Deno.env.get('RESEND_API_KEY'), from: !!Deno.env.get('MAIL_FROM') },
           github_connected: !!secrets?.github_enc, telegram_connected: !!secrets?.telegram_enc, google_drive: 'awaiting_credentials', super_admin: sa,
         })
@@ -473,7 +475,7 @@ Deno.serve(async req => {
       default: throw new Fail('Unknown action.', 400, 'unknown_action')
     }
   } catch (e) {
-    if (e instanceof Fail) return reply({ error: e.message, code: e.code }, e.status)
+    if (e instanceof Fail) { if (e.status >= 500) console.error('api fail:', e.message); return reply({ error: e.message, code: e.code }, e.status) }
     console.error('api 500:', (e as Error).stack ?? (e as Error).message)
     return reply({ error: `Server error: ${(e as Error).message}`, code: 'server_error' }, 500)
   }

@@ -3,11 +3,12 @@ import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './supabase'
 import { AccessDashboard, SetPassword, signOutAndRecord, useLoginTracking, type Access, type Role } from './Access'
 import { Chat } from './v2/Chat'
+import { Plugins } from './v2/plugins'
 import { AgentMemory, Automations, GitHubPage, Home, Library, Limits, Store, useSettings, WorkspaceSettings } from './v2/pages'
 import {
   Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Check, ChevronDown,
   CircleHelp, ClipboardCheck, Code2, Copy, Database, FileText, FolderKanban,
-  Gauge, Github, LayoutDashboard, Lightbulb, MessageSquare, Plus, Search,
+  Gauge, Github, LayoutDashboard, Puzzle, AlertTriangle, Lightbulb, MessageSquare, Plus, Search,
   Send, Settings, ShieldCheck, Sparkles, Trash2, Upload, WandSparkles, X, Users, Radio, PauseCircle, PlayCircle
 } from 'lucide-react'
 
@@ -36,6 +37,8 @@ const nav = [
   ['Overview', LayoutDashboard], ['Projects', FolderKanban], ['AI Workspace', Bot], ['AI Team Room', Users],
   ['Shared Memory', Database], ['GitHub Audit', Github], ['Usage & Budget', Gauge], ['Settings', Settings]
 ] as const
+/** Warnings, errors and cancellations show red; everything else is a success (green). */
+const isBad = (m: string) => /\b(could not|couldn'?t|can'?t|cannot|failed|failure|error|invalid|cancel(?:led|ed)?|denied|rejected|unable|expired|too many|not allowed|only the|unsupported|no access|warning|disconnected|deleted|removed|not found|not connected|missing|required|exceeded|forbidden|unauthori[sz]ed|server error)\b/i.test(m)
 const id = () => Math.random().toString(36).slice(2, 10)
 const safeParse = (): Data => {
   try {
@@ -96,8 +99,8 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
   const workspace = useSettings(userId)
   const navItems: readonly (readonly [string, typeof Users])[] = isModerator
     ? [['Team Room', Users], ['Codespace', Code2], ['GitHub', Github], ['Cloud Library', Archive]]
-    : [['Overview', LayoutDashboard], ['Projects', FolderKanban], ['Codespace', Code2], ['Team Room', Users], ['AI Store', Sparkles], ['GitHub', Github], ['Cloud Library', Archive],
-      ['Agent Memory', Database], ['Limits & Billing', Gauge], ['Automations', Activity], ['Manual Handoff', Copy], ['AI Workspace', Bot], ['Shared Memory', FileText], ['GitHub Audit', ClipboardCheck], ['Usage & Budget', Gauge], [accessPage, ShieldCheck], ['Settings', Settings]]
+    : [['Overview', LayoutDashboard], ['Projects', FolderKanban], ['Codespace', Code2], ['Team Room', Users], ['AI Store', Sparkles], ['Plugins', Puzzle], ['GitHub', Github], ['Cloud Library', Archive],
+      ['Agent Memory', Database], ['Limits & Billing', Gauge], ['Automations', Activity], [accessPage, ShieldCheck], ['Settings', Settings]]
   const [data, setData] = useState<Data>(emptyData)
   const [dataLoaded, setDataLoaded] = useState(false)
   const [syncStatus, setSyncStatus] = useState('Loading cloud data…')
@@ -156,7 +159,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
     }, 700)
     return () => window.clearTimeout(timer)
   }, [data, dataLoaded, userId])
-  useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 2600); return () => clearTimeout(t) } }, [toast])
+  useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), isBad(toast) ? 6000 : 2600); return () => clearTimeout(t) } }, [toast])
   const currentProject = data.projects.find(p => p.id === activeProject) ?? data.projects[0]
   const effectiveProjectId = currentProject?.id ?? ''
   const projectTasks = data.tasks.filter(t => t.projectId === effectiveProjectId)
@@ -237,6 +240,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
       <div className="content">
         {page === 'Overview' && <Home owner={userId} projects={data.projects} hook={workspace} go={setPage}/>}
         {(page === 'Codespace' || page === 'Team Room') && <Chat key={page} owner={userId} isModerator={isModerator} kind={page === 'Codespace' ? 'codespace' : 'team'} projects={data.projects} onNewProject={createProject} onToast={setToast}/>}
+        {page === 'Plugins' && !isModerator && <Plugins owner={userId} onToast={setToast} go={setPage}/>}
         {page === 'AI Store' && !isModerator && <Store owner={userId} onToast={setToast}/>}
         {page === 'GitHub' && <GitHubPage owner={userId} isModerator={isModerator} hook={workspace} onToast={setToast}/>}
         {page === 'Cloud Library' && <Library owner={userId} isModerator={isModerator} onToast={setToast}/>}
@@ -245,13 +249,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
         {page === 'Automations' && !isModerator && <Automations owner={userId} onToast={setToast}/>}
         {page === 'Settings' && !isModerator && <WorkspaceSettings owner={userId} hook={workspace} onToast={setToast}/>}
         {page === 'Projects' && <Projects data={data} active={activeProject} onSelect={setActiveProject} onCreate={() => setModal('project')} onDelete={removeProject}/>}
-        {page === 'AI Workspace' && <Workspace tasks={projectTasks} selected={selected} onSelect={setSelectedTask} onNew={() => setModal('task')} onPatch={patchTask} onCopy={copy}/>}
-        {page === 'Manual Handoff' && <GroupChat userId={userId} projectId={effectiveProjectId} projectName={currentProject?.name ?? 'Project'} memories={projectMemories} canClear={!isModerator} onToast={setToast}/>}
         {page === accessPage && !isModerator && <AccessDashboard role={role}/>}
-        {page === 'Shared Memory' && <MemoryPage memories={projectMemories} onNew={() => setModal('memory')} onDelete={(mid: string) => update(d => ({ ...d, memories: d.memories.filter(m => m.id !== mid) }))}/>}
-        {page === 'GitHub Audit' && <AuditPage audits={projectAudits} project={currentProject} onNew={() => setModal('audit')} onUpdate={(aid: string, status: Audit['status']) => update(d => ({ ...d, audits: d.audits.map(a => a.id === aid ? { ...a, status } : a) }))}/>}
-        {page === 'Usage & Budget' && <BudgetPage budget={data.budget} onChange={(agentId: AgentId, field: 'limit' | 'used', value: number) => update(d => ({ ...d, budget: { ...d.budget, [agentId]: { ...d.budget[agentId], [field]: value } } }))}/>}
-        {page === 'Settings' && <SettingsPage onExport={exportBackup} onImport={() => fileRef.current?.click()} onReset={() => { if (confirm('Reset your cloud workspace to the starter project? Team Room messages for every project will also be deleted. Export a backup first if needed.')) { setData(emptyData); setActiveProject('p-demo'); void supabase!.from('ai_chat_messages').delete().eq('user_id', userId).then(({ error }) => setToast(error ? `Workspace reset, but Team Room could not be cleared: ${error.message}` : 'Cloud workspace reset')) } }}/>}
       </div>
     </main>
 
@@ -262,7 +260,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
       {modal === 'audit' && <AuditForm project={currentProject} onSubmit={addAudit}/>}
     </Modal>}
     <input ref={fileRef} type="file" accept="application/json" hidden onChange={e => importBackup(e.target.files?.[0])}/>
-    {toast && <div className="toast"><Check size={16}/>{toast}</div>}
+    {toast && <div className={`toast ${isBad(toast) ? 'toast-bad' : 'toast-good'}`} role={isBad(toast) ? 'alert' : 'status'}>{isBad(toast) ? <AlertTriangle size={16}/> : <Check size={16}/>}<span>{toast}</span><button className="toast-close" aria-label="Dismiss" onClick={() => setToast('')}><X size={14}/></button></div>}
   </div>
 }
 

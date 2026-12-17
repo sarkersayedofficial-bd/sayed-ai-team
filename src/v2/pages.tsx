@@ -1,4 +1,5 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
+import { Sparkles } from 'lucide-react'
 import { supabase } from '../supabase'
 import { api, download, Logo, size, Title, upload, useRows, when } from './lib'
 
@@ -664,32 +665,23 @@ export function Home({ owner, projects, hook, go }: { owner: string; projects: P
         </div>
       </div>
 
-      <div className="overview-orbit" aria-label="Connected AI providers">
-        <div className="overview-orbit-ring overview-ring-one"/>
-        <div className="overview-orbit-ring overview-ring-two"/>
-        <div className="overview-orbit-core">
-          <span>SA</span>
-          <small>YOUR WORKSPACE</small>
+      <div className="overview-orbit" aria-label="Your AI team">
+        <div className="atom">
+          <div className="atom-plane atom-plane-a"><span className="atom-ring"/></div>
+          <div className="atom-plane atom-plane-b"><span className="atom-ring"/></div>
+          <div className="atom-core"><Sparkles size={22}/><b>Your AI Team</b></div>
+          {connectedAgents.slice(0, 8).map((connection, index) => {
+            const orbit = index % 2 === 0 ? 'a' : 'b'
+            const onOrbit = connectedAgents.slice(0, 8).filter((_, i) => i % 2 === index % 2).length
+            const slot = Math.floor(index / 2)
+            return <div className={`atom-plane atom-plane-${orbit} atom-plane-agents`} key={connection.provider_id}>
+              <div className="atom-agent" title={connection.extra?.name ?? connection.provider_id} style={{ '--slot': slot, '--on-orbit': onOrbit } as React.CSSProperties}>
+                <span className="atom-agent-face"><Logo id={connection.provider_id} src={connection.extra?.logo} size={22}/></span>
+              </div>
+            </div>
+          })}
         </div>
-
-        {connectedAgents.slice(0, 6).map((connection, index) =>
-          <div
-            className="overview-orbit-agent"
-            key={connection.provider_id}
-            style={{
-              '--agent-index': index,
-              '--agent-count': Math.min(connectedAgents.length, 6)
-            } as React.CSSProperties}
-          >
-            <Logo id={connection.provider_id} src={connection.extra?.logo} size={24}/>
-          </div>
-        )}
-
-        {connectedAgents.length === 0 &&
-          <div className="overview-orbit-empty">
-            Connect an AI<br/>to get started
-          </div>
-        }
+        {connectedAgents.length === 0 && <div className="overview-orbit-empty">Connect an AI<br/>to get started</div>}
       </div>
 
       <div className="overview-hero-foot">
