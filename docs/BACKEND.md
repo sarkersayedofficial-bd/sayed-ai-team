@@ -25,4 +25,4 @@ Storage/profile: `storage_info`, `set_quota` (super admin), `platform_overview` 
 - UI was frozen this phase; new actions need frontend wiring.
 
 ## Tests
-`npx tsx supabase/tests/pure.test.ts` (pure logic). `supabase/tests/rls.sql` (run in a transaction; rolls back). Rollback: `supabase/rollback_20261217000000_backend_complete.down.sql`.
+`npx tsx supabase/tests/pure.test.ts` (pure logic). Rollback: `supabase/rollback_20261217000000_backend_complete.down.sql`.
