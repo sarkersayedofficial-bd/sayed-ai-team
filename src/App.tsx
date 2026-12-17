@@ -4,6 +4,8 @@ import { isSupabaseConfigured, supabase } from './supabase'
 import { AccessDashboard, SetPassword, signOutAndRecord, useLoginTracking, type Access, type Role } from './Access'
 import { Chat } from './v2/Chat'
 import { Plugins } from './v2/plugins'
+import { ProfileCard, SecurityCard, StorageAdmin } from './v2/account'
+import { api } from './v2/lib'
 import { AgentMemory, Automations, GitHubPage, Home, Library, Limits, Store, useSettings, WorkspaceSettings } from './v2/pages'
 import {
   Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Check, ChevronDown,
@@ -86,7 +88,7 @@ function Gate({ userId, email }: { userId: string; email: string }) {
 
   if (error) return <div className="auth-loading">Access check failed: {error}</div>
   if (!access) return <div className="auth-loading">Checking your access…</div>
-  if (access.role === 'pending' || access.role === 'none' || !access.owner_id) return <div className="auth-screen"><div className="auth-card"><h1>Access nei</h1><p>{email} ekhono invite kora hoyni.</p><button className="secondary-button" onClick={() => void supabase!.auth.signOut()}>Sign out</button></div></div>
+  if (access.role === 'pending' || access.role === 'none' || !access.owner_id) return <div className="auth-screen"><div className="auth-card"><h1>No access</h1><p>{email} has not been invited yet.</p><button className="secondary-button" onClick={() => void supabase!.auth.signOut()}>Sign out</button></div></div>
   if (!access.activated) return <SetPassword email={email} onDone={() => void load()} />
   return <WorkspaceApp userId={access.owner_id} selfId={userId} role={access.role} email={email} onSignOut={() => void signOutAndRecord(userId)} />
 }
@@ -109,6 +111,17 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<'project' | 'task' | 'memory' | 'audit' | null>(null)
   const [toast, setToast] = useState('')
+  useEffect(() => {
+    // Returning from Google's sign-in page: finish connecting Google Drive.
+    const q = new URLSearchParams(window.location.search)
+    const state = q.get('state'), code = q.get('code'), denied = q.get('error')
+    if (!state?.startsWith('gd.')) return
+    window.history.replaceState({}, '', window.location.pathname)
+    if (isModerator) return
+    setPage('Cloud Library')
+    if (denied || !code) { setToast('Google Drive connection was cancelled.'); return }
+    api('gdrive_callback', { code, state }).then(() => setToast('Google Drive connected')).catch(e => setToast((e as Error).message))
+  }, [])
   const [selectedTask, setSelectedTask] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -247,7 +260,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
         {page === 'Agent Memory' && !isModerator && <AgentMemory owner={userId} onToast={setToast}/>}
         {page === 'Limits & Billing' && !isModerator && <Limits owner={userId}/>}
         {page === 'Automations' && !isModerator && <Automations owner={userId} onToast={setToast}/>}
-        {page === 'Settings' && !isModerator && <WorkspaceSettings owner={userId} hook={workspace} onToast={setToast}/>}
+        {page === 'Settings' && !isModerator && <><WorkspaceSettings owner={userId} hook={workspace} onToast={setToast}/><div className="v2-grid" style={{ marginTop: 16 }}><ProfileCard email={email} onToast={setToast}/><SecurityCard onToast={setToast}/><StorageAdmin onToast={setToast}/></div></>}
         {page === 'Projects' && <Projects data={data} active={activeProject} onSelect={setActiveProject} onCreate={() => setModal('project')} onDelete={removeProject}/>}
         {page === accessPage && !isModerator && <AccessDashboard role={role}/>}
       </div>

@@ -19,10 +19,18 @@ Storage/profile: `storage_info`, `set_quota` (super admin), `platform_overview` 
 ## Secrets (Supabase Edge Function secrets)
 `APP_ENCRYPTION_KEY` (+`_VERSION`, `_PREV`, `_PREV_VERSION`), `CRON_SECRET` (also on the Cloudflare cron Worker), optional `BREVO_API_KEY`/`RESEND_API_KEY` + `MAIL_FROM`, `SITE_URL`, `ALLOWED_ORIGINS`.
 
+## Google Drive (per-user, uses the user's own Drive space)
+Scope `drive.file` only (the app sees just the files it created, in a "Sayed AI Team" folder). Setup once:
+1. Google Cloud Console → create OAuth client (Web). Authorized redirect URI: `https://sayed-ai-team.pages.dev/`
+2. Supabase secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+3. Settings/Plugins → Google Drive → Connect. Capacity shown and enforced = the person's own Drive quota (unlimited Workspace accounts have no limit). Max file size 5 MB per upload.
+Actions: `gdrive_status|auth_url|callback|disconnect|upload|download|delete`. Refresh tokens are stored encrypted in `storage_credentials`.
+
 ## Not done / awaiting
-- Google Drive: awaiting Google OAuth client credentials (status `awaiting_credentials`).
+- Google Drive needs the two secrets above before anyone can connect.
+- AI agents cannot yet read files that live in Google Drive (built-in storage only).
 - Provider balances exist only for OpenRouter and DeepSeek; other providers show "unavailable" (no API).
 - UI was frozen this phase; new actions need frontend wiring.
 
 ## Tests
-`npx tsx supabase/tests/pure.test.ts` (pure logic). Rollback: `supabase/rollback_20261217000000_backend_complete.down.sql`.
+`npx tsx supabase/tests/pure.test.ts` (pure logic); `supabase/tests/security_checks.sql` (grants/RLS checks, read-only; no failing rows = pass). Rollback: `supabase/rollback_20261217000000_backend_complete.down.sql`.

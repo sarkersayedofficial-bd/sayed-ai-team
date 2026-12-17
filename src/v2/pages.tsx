@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../supabase'
-import { api, download, Logo, size, Title, upload, useRows, when } from './lib'
+import { api, bytes as fmtBytes, download, downloadDrive, fileToBase64, Logo, size, Title, upload, useRows, when } from './lib'
 
 type Toast = (m: string) => void
 type Connection = { provider_id: string; key_hint: string; model: string | null; models: string[]; extra: { name?: string; logo?: string; type?: string; mention?: string } }
@@ -103,9 +103,9 @@ export function GitHubPage({ owner, isModerator, hook, onToast }: { owner: strin
   }
   const connect = async () => { try { await api('github_connect', { token }); setToken(''); await hook.load(); onToast('GitHub connected') } catch (e) { onToast((e as Error).message) } }
   const toggle = (a: string) => { const on = hook.settings.github_agents; void hook.save({ github_agents: on.includes(a) ? on.filter(x => x !== a) : [...on, a] }).catch(e => onToast(e.message)) }
-  return <><Title sub="Approve na korle kono AI kichu push korte pare na.">GitHub</Title>
+  return <><Title sub="No AI can push anything until you approve it.">GitHub</Title>
     <h3>Approval</h3>
-    {pushes.rows.length === 0 && <p className="muted">Kono push request nei.</p>}
+    {pushes.rows.length === 0 && <p className="muted">There are no push requests.</p>}
     {pushes.rows.map(p => <div className="v2-card" key={p.id}>
       <b>{p.message}</b><small>{p.requested_by} · {p.repo} · {p.mode === 'main' ? 'main branch' : 'new branch'} · {when(p.created_at)}</small>
       {p.files.map(f => <details key={f.path}><summary>{f.path}</summary><pre>{f.content}</pre></details>)}
@@ -115,8 +115,8 @@ export function GitHubPage({ owner, isModerator, hook, onToast }: { owner: strin
     {!isModerator && <><h3>Connection</h3><div className="v2-card">
       <div className="row"><Logo id="github"/><b>{hook.settings.github_login ?? 'Not connected'}</b></div>
       <form className="row" onSubmit={e => { e.preventDefault(); void connect() }}><input type="password" autoComplete="off" required placeholder="Fine-grained token (Contents: read & write)" value={token} onChange={e => setToken(e.target.value)}/><button className="primary-button">Save</button></form>
-      <small><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Token banao</a></small>
-      <b>Kon AI GitHub use korte parbe</b>
+      <small><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Create a token</a></small>
+      <b>Which AI may use GitHub</b>
       {agents.rows.map(a => <label key={a.id} className="row"><input type="checkbox" checked={hook.settings.github_agents.includes(a.id)} onChange={() => toggle(a.id)}/> {a.id}</label>)}
     </div></>}
     {hook.settings.github_login && <><h3>Recent commits</h3>
@@ -131,6 +131,8 @@ type LibraryFile = {
   name: string
   size_bytes: number
   storage_path: string
+  storage_provider?: string
+  provider_file_id?: string | null
   source: string
   agent_id: string | null
   created_at: string
@@ -162,10 +164,17 @@ export function Library({
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [target, setTarget] = useState<'supabase' | 'gdrive'>('supabase')
+  const [info, setInfo] = useState<{ usage?: { quota_bytes: number | null }; gdrive?: { connected?: boolean; email?: string; limit?: number | null; usage?: number; free?: number | null } } | null>(null)
+  useEffect(() => { api<NonNullable<typeof info>>('storage_info').then(setInfo).catch(() => setInfo(null)) }, [owner, rows.length])
 
-  const used = rows.reduce((total, file) => total + file.size_bytes, 0)
-  const available = Math.max(0, FREE_STORAGE - used)
-  const percent = Math.min(100, Math.round(used / FREE_STORAGE * 100))
+  const builtIn = rows.filter(f => (f.storage_provider ?? 'supabase') === 'supabase')
+  const driveFiles = rows.filter(f => f.storage_provider === 'gdrive')
+  const used = builtIn.reduce((total, file) => total + file.size_bytes, 0)
+  const allowance = info?.usage?.quota_bytes ?? FREE_STORAGE
+  const available = Math.max(0, allowance - used)
+  const percent = Math.min(100, Math.round(used / allowance * 100))
+  const drive = info?.gdrive
 
   const filtered = rows.filter(file => {
     const matchesFilter = filter === 'all' || file.source === filter
@@ -182,7 +191,8 @@ export function Library({
     setUploading(true)
 
     try {
-      await upload(owner, file, null)
+      if (target === 'gdrive') await api('gdrive_upload', { name: file.name, mime: file.type, data: await fileToBase64(file) })
+      else await upload(owner, file, null)
       await load()
       onToast('File uploaded successfully.')
     } catch (error) {
@@ -194,6 +204,11 @@ export function Library({
 
   const remove = async (file: LibraryFile) => {
     if (!confirm(`Delete "${file.name}" from Cloud Library?`)) return
+
+    if (file.storage_provider === 'gdrive') {
+      try { await api('gdrive_delete', { fileId: file.id }); await load(); onToast('File deleted.') } catch (error) { onToast((error as Error).message) }
+      return
+    }
 
     const storage = await supabase!
       .storage
@@ -263,9 +278,9 @@ export function Library({
             <span className="library-eyebrow">STORAGE OVERVIEW</span>
             <h2>
               {size(used)}
-              <small> / 1 GB</small>
+              <small> / {fmtBytes(allowance)}</small>
             </h2>
-            <p>{rows.length} files in your workspace</p>
+            <p>{builtIn.length} files in built-in storage{drive?.connected ? ` · ${driveFiles.length} in Google Drive` : ''}</p>
           </div>
 
           <div className="library-storage-icon">☁</div>
@@ -288,7 +303,18 @@ export function Library({
         </div>
       </section>
 
-      {used > FREE_STORAGE * 0.8 && (
+      {drive?.connected && (
+        <section className="library-storage">
+          <div className="library-storage-top"><div>
+            <span className="library-eyebrow">GOOGLE DRIVE · {drive.email}</span>
+            <h2>{drive.limit == null ? `${fmtBytes(drive.usage ?? 0)} used` : <>{fmtBytes(drive.usage ?? 0)}<small> / {fmtBytes(drive.limit)}</small></>}</h2>
+            <p>{drive.free == null ? 'No storage limit on this Google account.' : `${fmtBytes(drive.free)} free. Your Drive storage limit applies.`}</p>
+          </div></div>
+          {drive.limit != null && <div className="library-storage-track"><div style={{ width: `${Math.min(100, Math.round((drive.usage ?? 0) / drive.limit * 100))}%` }}/></div>}
+        </section>
+      )}
+
+      {used > allowance * 0.8 && (
         <div className="library-warning">
           <b>Storage running low</b>
           <p>
@@ -319,6 +345,12 @@ export function Library({
           <p>Search, organize and manage workspace resources.</p>
         </div>
 
+        {!isModerator && drive?.connected && (
+          <select aria-label="Where to store the file" value={target} onChange={e => setTarget(e.target.value as 'supabase' | 'gdrive')}>
+            <option value="supabase">Built-in storage</option>
+            <option value="gdrive">Google Drive</option>
+          </select>
+        )}
         {!isModerator && (
           <label className={`library-upload-button ${uploading ? 'is-uploading' : ''}`}>
             <input
@@ -396,7 +428,7 @@ export function Library({
                 <button
                   className="library-file-name"
                   onClick={() =>
-                    void download(file.storage_path, file.name)
+                    void (file.storage_provider === 'gdrive' ? downloadDrive(file.id, file.name) : download(file.storage_path, file.name)).catch(e => onToast((e as Error).message))
                       .catch(error => onToast(error.message))
                   }
                   title="Download file"
@@ -416,7 +448,7 @@ export function Library({
                 <button
                   className="library-download"
                   onClick={() =>
-                    void download(file.storage_path, file.name)
+                    void (file.storage_provider === 'gdrive' ? downloadDrive(file.id, file.name) : download(file.storage_path, file.name)).catch(e => onToast((e as Error).message))
                       .catch(error => onToast(error.message))
                   }
                 >
@@ -567,14 +599,14 @@ export function Automations({ owner, onToast }: { owner: string; onToast: Toast 
     const { first, ...rest } = f
     if (await done(supabase!.from('scheduled_tasks').insert({ ...rest, agent_id: f.agent_id || agents.rows[0]?.id, user_id: owner, next_run_at: new Date(first).toISOString() }))) setF(blank)
   }
-  return <><Title sub="Cloudflare Cron prot 15 minute-e check kore.">Automations</Title>
+  return <><Title sub="Due tasks are checked every 15 minutes.">Automations</Title>
     <form className="v2-card" onSubmit={e => { e.preventDefault(); void add() }}>
-      <input required placeholder="Naam (e.g. Morning summary)" value={f.title} onChange={e => setF({ ...f, title: e.target.value })}/>
-      <textarea required rows={3} placeholder="AI ki korbe?" value={f.prompt} onChange={e => setF({ ...f, prompt: e.target.value })}/>
+      <input required placeholder="Name (e.g. Morning summary)" value={f.title} onChange={e => setF({ ...f, title: e.target.value })}/>
+      <textarea required rows={3} placeholder="What should the AI do?" value={f.prompt} onChange={e => setF({ ...f, prompt: e.target.value })}/>
       <select required value={f.agent_id || agents.rows[0]?.id || ''} onChange={e => setF({ ...f, agent_id: e.target.value })}>{agents.rows.map(a => <option key={a.id}>{a.id}</option>)}</select>
-      <label className="field"><span>Prothom run</span><input type="datetime-local" required value={f.first} onChange={e => setF({ ...f, first: e.target.value })}/></label>
-      <select value={f.every_hours} onChange={e => setF({ ...f, every_hours: Number(e.target.value) })}><option value={1}>Prot ghonta</option><option value={6}>6 ghonta por por</option><option value={24}>Proti din</option><option value={168}>Proti soptaho</option></select>
-      <label className="row"><input type="checkbox" checked={f.send_telegram} onChange={e => setF({ ...f, send_telegram: e.target.checked })}/> Telegram-e pathao</label>
+      <label className="field"><span>First run</span><input type="datetime-local" required value={f.first} onChange={e => setF({ ...f, first: e.target.value })}/></label>
+      <select value={f.every_hours} onChange={e => setF({ ...f, every_hours: Number(e.target.value) })}><option value={1}>Every hour</option><option value={6}>Every 6 hours</option><option value={24}>Every day</option><option value={168}>Every week</option></select>
+      <label className="row"><input type="checkbox" checked={f.send_telegram} onChange={e => setF({ ...f, send_telegram: e.target.checked })}/> Also send the result to Telegram</label>
       <button className="primary-button" disabled={!agents.rows.length}>Schedule</button>
     </form>
     {rows.map(t => <div className="v2-line" key={t.id}><b>{t.title}</b><span>{t.agent_id} · next {when(t.next_run_at)}{t.last_error ? ` · ${t.last_error}` : ''}</span>
@@ -595,9 +627,9 @@ export function WorkspaceSettings({ owner, hook, onToast }: { owner: string; hoo
     <form className="v2-card" onSubmit={e => { e.preventDefault(); void run(async () => { setCode((await api<{ code: string }>('telegram_connect', { token })).code); setToken('') }, 'Bot connected') }}>
       <div className="row"><Logo id="telegram"/><b>Telegram {hook.settings.telegram_bot && `@${hook.settings.telegram_bot}`}</b></div>
       <input type="password" autoComplete="off" required placeholder="BotFather token" value={token} onChange={e => setToken(e.target.value)}/><button className="primary-button">Connect bot</button>
-      {hook.settings.telegram_bot && <button type="button" className="secondary-button" onClick={() => void run(async () => setCode((await api<{ code: string }>('telegram_code')).code), 'Notun code')}>Link code (group-er jonno)</button>}
-      {code && <small>Bot-ke (ba group-e) pathao: <code>/link {code}</code> — ekbar-i kaj korbe. Prothome nijer private chat theke pathao, tahole approve button tumi pabe.</small>}
-      <label className="field"><span>Telegram-er default AI</span><select value={hook.settings.default_agent ?? ''} onChange={e => void run(() => hook.save({ default_agent: e.target.value || null }), 'Saved')}><option value="">Auto</option>{agents.rows.map(a => <option key={a.id}>{a.id}</option>)}</select></label>
+      {hook.settings.telegram_bot && <button type="button" className="secondary-button" onClick={() => void run(async () => setCode((await api<{ code: string }>('telegram_code')).code), 'New link code')}>New link code (for groups)</button>}
+      {code && <small>Send this to the bot (or group): <code>/link {code}</code> — it works once. Send it from your own private chat first so you receive the approve buttons.</small>}
+      <label className="field"><span>Default AI for Telegram</span><select value={hook.settings.default_agent ?? ''} onChange={e => void run(() => hook.save({ default_agent: e.target.value || null }), 'Saved')}><option value="">Auto</option>{agents.rows.map(a => <option key={a.id}>{a.id}</option>)}</select></label>
     </form>
   </div>
 }

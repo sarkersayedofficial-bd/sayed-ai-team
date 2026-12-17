@@ -5,6 +5,8 @@ import { githubRepo, githubStatus, gh, repoName, token } from './github.ts'
 import { cancelTask, mcp, post, runChat, summarize } from './agent.ts'
 import { decide } from './push.ts'
 import { notify, tg, webhook } from './telegram.ts'
+import * as drive from './gdrive.ts'
+import { safeFileName } from './pure.ts'
 import { assignRole, listRoles, removeRole, saveRole } from './roles.ts'
 import { decidePermission, type PermAction, sniffImage } from './pure.ts'
 
@@ -192,7 +194,7 @@ Deno.serve(async req => {
           version: VERSION, encryption: { app_key_configured: hasAppKey, version: encryptionVersion },
           scheduler: 'supabase_pg_cron',
           mail: { brevo: !!Deno.env.get('BREVO_API_KEY'), resend: !!Deno.env.get('RESEND_API_KEY'), from: !!Deno.env.get('MAIL_FROM') },
-          github_connected: !!secrets?.github_enc, telegram_connected: !!secrets?.telegram_enc, google_drive: 'awaiting_credentials', super_admin: sa,
+          github_connected: !!secrets?.github_enc, telegram_connected: !!secrets?.telegram_enc, google_drive: drive.driveConfigured() ? 'configured' : 'awaiting_credentials', super_admin: sa,
         })
       }
       case 'limits': { ownerOnly(); return reply({ providers: await limits(owner) }) }
@@ -392,8 +394,48 @@ Deno.serve(async req => {
         const providers = must(await db.from('storage_providers').select('provider,label,status,account_ref,is_default,last_checked_at,last_error').eq('user_id', owner)) ?? []
         const has = (p: string) => providers.some(x => x.provider === p)
         if (!has('supabase')) providers.push({ provider: 'supabase', label: 'Built-in storage', status: 'connected', account_ref: null, is_default: true, last_checked_at: null, last_error: null })
-        if (!has('gdrive')) providers.push({ provider: 'gdrive', label: 'Google Drive', status: 'awaiting_credentials', account_ref: null, is_default: false, last_checked_at: null, last_error: 'Google OAuth client credentials have not been configured yet.' })
-        return reply({ usage: data, providers })
+        if (!has('gdrive')) providers.push({ provider: 'gdrive', label: 'Google Drive', status: drive.driveConfigured() ? 'disconnected' : 'awaiting_credentials', account_ref: null, is_default: false, last_checked_at: null, last_error: null })
+        return reply({ usage: data, providers, gdrive: await drive.status(owner).catch(e => ({ configured: drive.driveConfigured(), connected: false, error: (e as Error).message })) })
+      }
+      case 'gdrive_status': return reply(await drive.status(owner))
+      case 'gdrive_auth_url': { ownerOnly(); return reply({ url: await drive.authUrl(owner) }) }
+      case 'gdrive_callback': {
+        ownerOnly()
+        const a = await drive.callback(owner, str(body.code, 2000), str(body.state, 200))
+        return reply({ ok: true, email: a.email, limit: a.limit, usage: a.usage, free: a.free })
+      }
+      case 'gdrive_disconnect': { ownerOnly(); await drive.disconnect(owner); return reply({ ok: true }) }
+      case 'gdrive_upload': {
+        ownerOnly()
+        await rateLimit(`gdup:${user.id}`, 30, 300, 'uploads')
+        const raw = String(body.data ?? '').replace(/^data:[^,]*,/, '')
+        if (raw.length > 7_000_000) throw new Fail('Files larger than 5 MB are not supported.')
+        let bytes: Uint8Array
+        try { bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0)) } catch { throw new Fail('The file data is not valid.') }
+        if (bytes.length > 5_000_000) throw new Fail('Files larger than 5 MB are not supported.')
+        const name = safeFileName(str(body.name, 200))
+        const mime = str(body.mime, 100) || 'application/octet-stream'
+        const up = await drive.uploadFile(owner, name, mime, bytes)
+        const row = must(await db.from('library_files').insert({ user_id: owner, conversation_id: body.conversationId ? uuid(body.conversationId) : null, name, mime, size_bytes: bytes.length, storage_path: `gdrive:${up.id}`, storage_provider: 'gdrive', provider_file_id: up.id, provider_account: up.account, created_by: user.id, source: 'upload' }).select('id,name').single())
+        await db.from('file_access_log').insert({ user_id: owner, file_id: row.id, file_name: name, actor_id: user.id, actor_label: actor.label, action: 'upload' })
+        return reply({ ok: true, file: row })
+      }
+      case 'gdrive_download': {
+        const f = must(await db.from('library_files').select('id,name,mime,provider_file_id,storage_provider').eq('id', uuid(body.fileId)).eq('user_id', owner).maybeSingle())
+        if (!f || f.storage_provider !== 'gdrive' || !f.provider_file_id) throw new Fail('File not found.', 404)
+        const bytes = await drive.downloadFile(owner, f.provider_file_id)
+        let bin = ''; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192))
+        await db.from('file_access_log').insert({ user_id: owner, file_id: f.id, file_name: f.name, actor_id: user.id, actor_label: actor.label, action: 'download' })
+        return reply({ name: f.name, mime: f.mime, data: btoa(bin) })
+      }
+      case 'gdrive_delete': {
+        ownerOnly()
+        const f = must(await db.from('library_files').select('id,name,provider_file_id,storage_provider').eq('id', uuid(body.fileId)).eq('user_id', owner).maybeSingle())
+        if (!f || f.storage_provider !== 'gdrive') throw new Fail('File not found.', 404)
+        if (f.provider_file_id) await drive.deleteFile(owner, f.provider_file_id)
+        must(await db.from('library_files').delete().eq('id', f.id))
+        await db.from('file_access_log').insert({ user_id: owner, file_id: f.id, file_name: f.name, actor_id: user.id, actor_label: actor.label, action: 'delete' })
+        return reply({ ok: true })
       }
       case 'set_quota': {
         if (!(await isSuper())) throw new Fail('Only the Primary Super Admin can change quotas.', 403, 'super_admin_only')

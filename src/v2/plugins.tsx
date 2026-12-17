@@ -19,6 +19,25 @@ type Audit = { id: string; actor_label: string; category: string; action: string
 
 const Status = ({ kind, children }: { kind: 'ok' | 'bad' | 'wait' | 'off'; children: string }) => <span className={`plug-status ${kind}`}>{children}</span>
 
+type DriveSt = { configured: boolean; connected: boolean; email?: string; limit?: number | null; usage?: number; free?: number | null; error?: string; redirect_uri?: string }
+function DriveCard({ onToast }: { onToast: Toast }) {
+  const [d, setD] = useState<DriveSt | null>(null)
+  const load = useCallback(() => api<DriveSt>('gdrive_status').then(setD).catch(e => onToast((e as Error).message)), [onToast])
+  useEffect(() => { void load() }, [load])
+  const gb = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(1)} MB`
+  const connect = () => api<{ url: string }>('gdrive_auth_url').then(r => { window.location.href = r.url }).catch(e => onToast((e as Error).message))
+  return <div className="v2-card plug-card">
+    <div className="plug-row"><b className="grow">Google Drive</b>{!d ? null : !d.configured ? <Status kind="wait">Awaiting credentials</Status> : d.connected ? (d.error ? <Status kind="bad">Needs attention</Status> : <Status kind="ok">Connected</Status>) : <Status kind="off">Not connected</Status>}</div>
+    {d && !d.configured && <small>The app owner must create a Google OAuth client and add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Supabase secrets. Redirect URI to register: <code>{d.redirect_uri}</code></small>}
+    {d?.configured && !d.connected && <small>Connect your own Google account. Files go into a "Sayed AI Team" folder and use your Drive space. This app can only see files it creates.</small>}
+    {d?.connected && <small>{d.error ?? `${d.email} · ${d.limit == null ? `${gb(d.usage ?? 0)} used, no limit` : `${gb(d.usage ?? 0)} of ${gb(d.limit)} used (${gb(d.free ?? 0)} free)`}`}</small>}
+    <div className="plug-row">
+      {d?.configured && (!d.connected || d.error) && <button className="primary-button" onClick={() => void connect()}>{d.connected ? 'Reconnect' : 'Connect Google Drive'}</button>}
+      {d?.connected && <button className="danger-button" onClick={() => { if (confirm('Disconnect Google Drive? Files already in Drive stay there, but they will no longer open from here.')) api('gdrive_disconnect').then(() => { onToast('Google Drive disconnected'); void load() }).catch(e => onToast((e as Error).message)) }}>Disconnect</button>}
+    </div>
+  </div>
+}
+
 function Integrations({ owner, onToast, go }: { owner: string; onToast: Toast; go: (p: string) => void }) {
   const [ov, setOv] = useState<Overview | null>(null)
   const [diag, setDiag] = useState<Diag | null>(null)
@@ -49,10 +68,7 @@ function Integrations({ owner, onToast, go }: { owner: string; onToast: Toast; g
       <small>{ov.storage ? `${gb(ov.storage.used_bytes)} used${ov.storage.quota_bytes != null ? ` of ${gb(ov.storage.quota_bytes)}` : ''}.` : 'Files are stored in your private bucket.'}</small>
       <button className="secondary-button" onClick={() => go('Cloud Library')}>Open library</button>
     </div>
-    <div className="v2-card plug-card">
-      <div className="plug-row"><b className="grow">Google Drive</b><Status kind="wait">Awaiting credentials</Status></div>
-      <small>Needs a Google OAuth client ID and secret before it can connect. Nothing is stored in Drive yet.</small>
-    </div>
+    <DriveCard onToast={onToast}/>
     <div className="v2-card plug-card">
       <div className="plug-row"><b className="grow">Invitation email</b>{diag && ((diag.mail.brevo || diag.mail.resend) && diag.mail.from ? <Status kind="ok">Mail API</Status> : <Status kind="wait">Supabase mailer</Status>)}</div>
       <small>{diag && !(diag.mail.brevo || diag.mail.resend) ? 'If Supabase cannot send an email, you get a link to share manually.' : 'Invitations are sent through your mail API.'}</small>

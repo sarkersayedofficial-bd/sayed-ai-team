@@ -37,6 +37,23 @@ export function Logo({ id, src, size = 22 }: { id: string; src?: string; size?: 
 export const when = (v: string) => new Date(v).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 export const size = (n: number) => n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.ceil(n / 1e3)} KB`
 
+export const fileToBase64 = (file: Blob) => new Promise<string>((resolve, reject) => {
+  const r = new FileReader()
+  r.onload = () => resolve(String(r.result).split(',')[1] ?? '')
+  r.onerror = () => reject(new Error('The file could not be read.'))
+  r.readAsDataURL(file)
+})
+
+export async function downloadDrive(fileId: string, name: string) {
+  const r = await api<{ data: string; mime: string }>('gdrive_download', { fileId })
+  const bytes = Uint8Array.from(atob(r.data), c => c.charCodeAt(0))
+  const url = URL.createObjectURL(new Blob([bytes], { type: r.mime || 'application/octet-stream' }))
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click()
+  URL.revokeObjectURL(url)
+}
+
+export const bytes = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.ceil(n / 1e3)} KB`
+
 export async function download(path: string, name: string) {
   const { data, error } = await supabase!.storage.from('library').download(path)
   if (error || !data) throw new Error(error?.message ?? 'Download failed')
