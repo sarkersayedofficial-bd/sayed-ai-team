@@ -1,4 +1,4 @@
-import { db, Fail, must, open, toB64 } from './base.ts'
+import { audit, db, Fail, must, open, rateLimit, toB64 } from './base.ts'
 import { agentNames, runChat } from './agent.ts'
 import { connections } from './providers.ts'
 import { decide } from './push.ts'
@@ -6,7 +6,7 @@ import { decide } from './push.ts'
 export async function tg(tok: string, method: string, body: unknown) {
   const res = await fetch(`https://api.telegram.org/bot${tok}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const json = await res.json()
-  if (!json.ok) throw new Fail(`Telegram: ${json.description}`)
+  if (!json.ok) throw new Fail(`Telegram error: ${json.description ?? 'request failed'}`, 502, 'telegram')
   return json.result
 }
 const secrets = async (owner: string) => must(await db.from('server_secrets').select('*').eq('user_id', owner).maybeSingle())
@@ -21,14 +21,14 @@ export async function pushCard(owner: string, p: { id: string; repo: string; mes
   if (!s?.telegram_enc || !s.telegram_admin) return
   await tg(await open(s.telegram_enc), 'sendMessage', {
     chat_id: s.telegram_admin,
-    text: `Push approval: ${p.requested_by}\n${p.repo} (${p.mode})\n${p.message}\n${p.files.map(f => f.path).join('\n')}`.slice(0, 4000),
+    text: `Approval needed (GitHub push) from ${p.requested_by}\n${p.repo} (${p.mode})\n${p.message}\n${p.files.map(f => f.path).join('\n')}`.slice(0, 4000),
     reply_markup: { inline_keyboard: [[{ text: '✅ Approve', callback_data: `ok:${p.id}` }, { text: '❌ Reject', callback_data: `no:${p.id}` }]] },
   }).catch(() => {})
 }
 
 async function transcribe(owner: string, tok: string, fileId: string) {
   const file = await tg(tok, 'getFile', { file_id: fileId })
-  if (file.file_size > 10_000_000) throw new Fail('Voice note onek boro')
+  if (file.file_size > 10_000_000) throw new Fail('The voice note is larger than 10 MB.')
   const audio = await (await fetch(`https://api.telegram.org/file/bot${tok}/${file.file_path}`)).arrayBuffer()
   const all = await connections(owner)
   const groq = all.find(c => c.provider_id === 'groq')
@@ -48,7 +48,7 @@ async function transcribe(owner: string, tok: string, fileId: string) {
     })
     if (res.ok) return String((await res.json()).candidates?.[0]?.content?.parts?.[0]?.text ?? '')
   }
-  throw new Fail('Voice-er jonno Groq ba Gemini key connect koro')
+  throw new Fail('To use voice notes, connect a Groq or Gemini key first.')
 }
 
 /** `secret` identifies the workspace; Telegram sends it in a header on every update. */
@@ -58,12 +58,20 @@ export async function webhook(secret: string, update: any) { // deno-lint-ignore
   const owner = s.user_id as string
   const tok = await open(s.telegram_enc)
 
+  // Replay protection: each update_id is processed once. Telegram retries on slow replies.
+  if (typeof update.update_id === 'number') {
+    const { error } = await db.from('telegram_updates').insert({ user_id: owner, update_id: update.update_id })
+    if (error) { if (error.code === '23505') return; console.error('telegram replay check', error.message) }
+    if (update.update_id % 50 === 0) await db.from('telegram_updates').delete().eq('user_id', owner).lt('received_at', new Date(Date.now() - 7 * 86400_000).toISOString())
+  }
+  try { await rateLimit(`tg:${owner}`, 40, 60, 'Telegram messages') } catch { return }
+
   const cb = update.callback_query
   if (cb) {
-    if (cb.from.id !== Number(s.telegram_admin)) return void await tg(tok, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Permission nei' })
+    if (cb.from.id !== Number(s.telegram_admin)) return void await tg(tok, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Only the linked admin can approve.' })
     const [action, id] = String(cb.data).split(':')
     let result: string
-    try { result = await decide(owner, id, action === 'ok') } catch (e) { result = (e as Error).message }
+    try { result = await decide(owner, id, action === 'ok', { id: null, label: 'telegram-admin' }) } catch (e) { result = (e as Error).message }
     await tg(tok, 'answerCallbackQuery', { callback_query_id: cb.id })
     return void await say(tok, cb.message.chat.id, result)
   }
@@ -78,7 +86,7 @@ export async function webhook(secret: string, update: any) { // deno-lint-ignore
     const chats = [...new Set([...(s.telegram_chats ?? []).map(Number), chat])]
     // The first private chat to use the code becomes the approver. Each code works once.
     must(await db.from('server_secrets').update({ telegram_chats: chats, link_code: null, ...(msg.chat.type === 'private' && !s.telegram_admin ? { telegram_admin: msg.from.id } : {}) }).eq('user_id', owner))
-    return void await say(tok, chat, 'Linked ✅ Ekhon message pathao. Onno AI: /gemini tomar kotha')
+    return void await say(tok, chat, 'Linked ✅ Send a message now. To address another AI, start with /name (for example /gemini your question).')
   }
   if (!(s.telegram_chats ?? []).map(Number).includes(chat)) return
 
@@ -93,7 +101,7 @@ export async function webhook(secret: string, update: any) { // deno-lint-ignore
     let conv = must(await db.from('conversations').select('id').eq('user_id', owner).eq('kind', 'team').eq('title', title).limit(1).maybeSingle())
     conv ??= must(await db.from('conversations').insert({ user_id: owner, kind: 'team', title, created_by: owner }).select('id').single())
     const settings = must(await db.from('app_settings').select('default_agent').eq('user_id', owner).maybeSingle())
-    const replies = await runChat(owner, conv!.id, { text: text.replace(/^(\/[\w-]+)@\w+/, '$1'), sender: msg.from.first_name ?? 'Telegram', trusted: msg.from.id === Number(s.telegram_admin), agent: settings?.default_agent && names.includes(settings.default_agent) ? settings.default_agent : names[0] })
+    const replies = await runChat(owner, conv!.id, { text: text.replace(/^(\/[\w-]+)@\w+/, '$1'), sender: msg.from.first_name ?? 'Telegram', trusted: msg.from.id === Number(s.telegram_admin), source: 'telegram', requestId: `tg:${update.update_id}`, agent: settings?.default_agent && names.includes(settings.default_agent) ? settings.default_agent : names[0] })
     for (const r of replies) await say(tok, chat, `${r.agent}:\n${r.text}`)
   } catch (e) { await say(tok, chat, (e as Error).message) }
 }
