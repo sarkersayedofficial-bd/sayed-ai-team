@@ -2,6 +2,7 @@ import { audit, db, Fail, must, open, rateLimit, toB64 } from './base.ts'
 import { agentNames, runChat } from './agent.ts'
 import { connections } from './providers.ts'
 import { decide } from './push.ts'
+import { decideApproval } from './approvals.ts'
 
 export async function tg(tok: string, method: string, body: unknown) {
   const res = await fetch(`https://api.telegram.org/bot${tok}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -10,7 +11,35 @@ export async function tg(tok: string, method: string, body: unknown) {
   return json.result
 }
 const secrets = async (owner: string) => must(await db.from('server_secrets').select('*').eq('user_id', owner).maybeSingle())
-const say = (tok: string, chat: number, text: string) => tg(tok, 'sendMessage', { chat_id: chat, text: text.slice(0, 4000) })
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+/** Markdown from the AI -> the small HTML subset Telegram accepts. */
+export function mdToTelegramHtml(md: string): string {
+  const blocks: string[] = []
+  let t = md.replace(/```[\w+-]*\n?([\s\S]*?)```/g, (_m, code) => { blocks.push(`<pre><code>${esc(String(code).replace(/\n$/, ''))}</code></pre>`); return `\u0000${blocks.length - 1}\u0000` })
+  const inline: string[] = []
+  t = t.replace(/`([^`\n]+)`/g, (_m, c) => { inline.push(`<code>${esc(c)}</code>`); return `\u0001${inline.length - 1}\u0001` })
+  t = esc(t)
+    .replace(/^#{1,6}\s+(.+)$/gm, '<b>$1</b>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?]|$)/g, '$1<i>$2</i>')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
+  return t.replace(/\u0001(\d+)\u0001/g, (_m, i) => inline[Number(i)]).replace(/\u0000(\d+)\u0000/g, (_m, i) => blocks[Number(i)])
+}
+const say = async (tok: string, chat: number, text: string) => {
+  const parts = text.match(/[\s\S]{1,3500}(?=\n|$)|[\s\S]{1,3500}/g) ?? [text]
+  for (const part of parts) {
+    try { await tg(tok, 'sendMessage', { chat_id: chat, text: mdToTelegramHtml(part), parse_mode: 'HTML', disable_web_page_preview: true }) }
+    catch { await tg(tok, 'sendMessage', { chat_id: chat, text: part }) }
+  }
+}
+async function sendFile(tok: string, chat: number, name: string, bytes: Uint8Array) {
+  const form = new FormData()
+  form.append('chat_id', String(chat))
+  form.append('document', new Blob([bytes]), name)
+  const res = await fetch(`https://api.telegram.org/bot${tok}/sendDocument`, { method: 'POST', body: form })
+  if (!res.ok) throw new Fail(`Telegram could not send the file ${name}.`, 502, 'telegram')
+}
 
 export async function notify(owner: string, text: string) {
   const s = await secrets(owner)
@@ -26,15 +55,31 @@ export async function pushCard(owner: string, p: { id: string; repo: string; mes
   }).catch(() => {})
 }
 
-async function transcribe(owner: string, tok: string, fileId: string) {
+export async function approvalCard(owner: string, approvalId: string, text: string) {
+  const s = await secrets(owner)
+  if (!s?.telegram_enc || !s.telegram_admin) return
+  await tg(await open(s.telegram_enc), 'sendMessage', { chat_id: s.telegram_admin, text: text.slice(0, 4000), reply_markup: { inline_keyboard: [[{ text: '✅ Allow', callback_data: `ap:ok:${approvalId}` }, { text: '❌ Reject', callback_data: `ap:no:${approvalId}` }]] } }).catch(() => {})
+}
+
+/** Saves a file sent in Telegram into the library so AIs can read it (images are shown to vision models). */
+async function ingest(owner: string, tok: string, fileId: string, name: string, mime: string, convId: string) {
   const file = await tg(tok, 'getFile', { file_id: fileId })
-  if (file.file_size > 10_000_000) throw new Fail('The voice note is larger than 10 MB.')
-  const audio = await (await fetch(`https://api.telegram.org/file/bot${tok}/${file.file_path}`)).arrayBuffer()
+  if ((file.file_size ?? 0) > 5_000_000) throw new Fail('That file is larger than 5 MB. Please send a smaller one.')
+  const bytes = new Uint8Array(await (await fetch(`https://api.telegram.org/file/bot${tok}/${file.file_path}`)).arrayBuffer())
+  const safe = name.replace(/[^\w.-]+/g, '_').slice(-120) || 'file'
+  const path = `${owner}/telegram/${crypto.randomUUID()}-${safe}`
+  const up = await db.storage.from('library').upload(path, bytes, { contentType: mime || 'application/octet-stream' })
+  if (up.error) throw new Fail(`Could not save the file: ${up.error.message}`, 500)
+  const row = must(await db.from('library_files').insert({ user_id: owner, conversation_id: convId, name: safe, mime, size_bytes: bytes.length, storage_path: path, source: 'upload', created_by: owner }).select('id').single())
+  return row.id as string
+}
+
+export async function transcribeBytes(owner: string, audio: ArrayBuffer, mime = 'audio/ogg') {
   const all = await connections(owner)
   const groq = all.find(c => c.provider_id === 'groq')
   if (groq) {
     const form = new FormData()
-    form.append('file', new Blob([audio], { type: 'audio/ogg' }), 'voice.ogg')
+    form.append('file', new Blob([audio], { type: mime }), 'voice.ogg')
     form.append('model', 'whisper-large-v3-turbo')
     const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${await open(groq.enc_key)}` }, body: form })
     if (res.ok) return String((await res.json()).text)
@@ -44,11 +89,16 @@ async function transcribe(owner: string, tok: string, fileId: string) {
   if (gemini && model) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': await open(gemini.enc_key) },
-      body: JSON.stringify({ contents: [{ parts: [{ text: 'Transcribe this audio. Output only the words spoken.' }, { inline_data: { mime_type: 'audio/ogg', data: toB64(new Uint8Array(audio)) } }] }] }),
+      body: JSON.stringify({ contents: [{ parts: [{ text: 'Transcribe this audio. Output only the words spoken.' }, { inline_data: { mime_type: mime, data: toB64(new Uint8Array(audio)) } }] }] }),
     })
     if (res.ok) return String((await res.json()).candidates?.[0]?.content?.parts?.[0]?.text ?? '')
   }
   throw new Fail('To use voice notes, connect a Groq or Gemini key first.')
+}
+async function transcribe(owner: string, tok: string, fileId: string) {
+  const file = await tg(tok, 'getFile', { file_id: fileId })
+  if (file.file_size > 10_000_000) throw new Fail('The voice note is larger than 10 MB.')
+  return transcribeBytes(owner, await (await fetch(`https://api.telegram.org/file/bot${tok}/${file.file_path}`)).arrayBuffer())
 }
 
 /** `secret` identifies the workspace; Telegram sends it in a header on every update. */
@@ -69,9 +119,11 @@ export async function webhook(secret: string, update: any) { // deno-lint-ignore
   const cb = update.callback_query
   if (cb) {
     if (cb.from.id !== Number(s.telegram_admin)) return void await tg(tok, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Only the linked admin can approve.' })
-    const [action, id] = String(cb.data).split(':')
+    const parts = String(cb.data).split(':')
     let result: string
-    try { result = await decide(owner, id, action === 'ok', { id: null, label: 'telegram-admin' }) } catch (e) { result = (e as Error).message }
+    try {
+      result = parts[0] === 'ap' ? await decideApproval(owner, parts[2], parts[1] === 'ok', { id: null, label: 'telegram-admin' }) : await decide(owner, parts[1], parts[0] === 'ok', { id: null, label: 'telegram-admin' })
+    } catch (e) { result = (e as Error).message }
     await tg(tok, 'answerCallbackQuery', { callback_query_id: cb.id })
     return void await say(tok, cb.message.chat.id, result)
   }
@@ -91,17 +143,44 @@ export async function webhook(secret: string, update: any) { // deno-lint-ignore
   if (!(s.telegram_chats ?? []).map(Number).includes(chat)) return
 
   try {
-    if (msg.voice) { text = await transcribe(owner, tok, msg.voice.file_id); await say(tok, chat, `🎙 ${text}`) }
-    if (!text) return
+    if (msg.voice || msg.audio) { text = await transcribe(owner, tok, (msg.voice ?? msg.audio).file_id); await say(tok, chat, `🎙 ${text}`) }
+    const hasMedia = !!(msg.photo?.length || msg.document)
+    if (!text && !hasMedia) return
     const names = await agentNames(owner)
     const command = text.match(/^\/([a-z0-9_-]+)(@\w+)?/i)?.[1]?.toLowerCase()
     const isGroup = msg.chat.type !== 'private'
     if (isGroup && !(command && names.includes(command))) return
-    const title = `Telegram ${msg.chat.title ?? msg.from.first_name ?? chat}`.slice(0, 100)
-    let conv = must(await db.from('conversations').select('id').eq('user_id', owner).eq('kind', 'team').eq('title', title).limit(1).maybeSingle())
-    conv ??= must(await db.from('conversations').insert({ user_id: owner, kind: 'team', title, created_by: owner }).select('id').single())
+
+    // Which conversation? The active project's chat if one is selected, otherwise a chat for this Telegram chat.
+    let conv = s.telegram_active_conv ? must(await db.from('conversations').select('id,status').eq('id', s.telegram_active_conv).eq('user_id', owner).maybeSingle()) : null
+    if (!conv) {
+      const title = `Telegram ${msg.chat.title ?? msg.from.first_name ?? chat}`.slice(0, 100)
+      conv = must(await db.from('conversations').select('id,status').eq('user_id', owner).eq('kind', 'team').eq('title', title).limit(1).maybeSingle())
+      conv ??= must(await db.from('conversations').insert({ user_id: owner, kind: 'team', title, created_by: owner }).select('id,status').single())
+    }
+    if (conv!.status === 'paused' && !/^@\/?(resume|continue|open|switch|new|create|pause|puse|stop)?\s*projects?\b/i.test(text)) {
+      return void await say(tok, chat, '⏸ This project is paused. Send @resume project <name> to continue, or @new project <name> to start another.')
+    }
+
+    const fileIds: string[] = []
+    if (msg.photo?.length) { const best = msg.photo[msg.photo.length - 1]; fileIds.push(await ingest(owner, tok, best.file_id, `photo-${msg.message_id}.jpg`, 'image/jpeg', conv!.id)); text ||= 'Please look at this image and help me.' }
+    if (msg.document) { fileIds.push(await ingest(owner, tok, msg.document.file_id, msg.document.file_name ?? 'file', msg.document.mime_type ?? 'application/octet-stream', conv!.id)); text ||= 'Please read this file and help me.' }
+
     const settings = must(await db.from('app_settings').select('default_agent').eq('user_id', owner).maybeSingle())
-    const replies = await runChat(owner, conv!.id, { text: text.replace(/^(\/[\w-]+)@\w+/, '$1'), sender: msg.from.first_name ?? 'Telegram', trusted: msg.from.id === Number(s.telegram_admin), source: 'telegram', requestId: `tg:${update.update_id}`, agent: settings?.default_agent && names.includes(settings.default_agent) ? settings.default_agent : names[0] })
-    for (const r of replies) await say(tok, chat, `${r.agent}:\n${r.text}`)
-  } catch (e) { await say(tok, chat, (e as Error).message) }
+    const preferred = settings?.default_agent && names.includes(settings.default_agent) ? settings.default_agent : 'auto'
+    await tg(tok, 'sendChatAction', { chat_id: chat, action: 'typing' }).catch(() => {})
+    const replies = await runChat(owner, conv!.id, { text: text.replace(/^(\/[\w-]+)@\w+/, '$1'), fileIds, sender: msg.from.first_name ?? 'Telegram', trusted: msg.from.id === Number(s.telegram_admin), source: 'telegram', requestId: `tg:${update.update_id}`, agent: preferred })
+    for (const r of replies) {
+      const who = r as { agent: string; text: string; convId?: string; files?: { name: string; path: string }[] }
+      if (who.convId) must(await db.from('server_secrets').update({ telegram_active_conv: who.convId }).eq('user_id', owner))
+      await say(tok, chat, who.agent === 'System' ? who.text : `*${who.agent}*\n${who.text.replace(/```file:[^\n]*\n[\s\S]*?```/g, '(file attached below)')}`)
+      for (const f of who.files ?? []) {
+        const { data } = await db.storage.from('library').download(f.path)
+        if (data) await sendFile(tok, chat, f.name, new Uint8Array(await data.arrayBuffer())).catch(() => {})
+      }
+    }
+  } catch (e) {
+    const m = (e as Error).message
+    await say(tok, chat, /busy or unavailable/i.test(m) ? '⏳ All connected AIs are busy right now. Please try again in a minute.' : m)
+  }
 }

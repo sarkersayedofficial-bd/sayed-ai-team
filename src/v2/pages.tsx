@@ -57,6 +57,10 @@ export function Store({ owner, onToast }: { owner: string; onToast: Toast }) {
     const { error } = await supabase!.from('ai_connections').delete().eq('user_id', owner).eq('provider_id', id)
     if (error) onToast(error.message); else await load()
   }
+  const [cat, setCat] = useState<Record<string, { plan: string; models: { id: string; free: boolean; quality: number }[] }>>({})
+  const loadCat = async () => { try { const r = await api<{ connections: { provider: string; plan: string; models: { id: string; free: boolean; quality: number }[] }[] }>('models'); setCat(Object.fromEntries(r.connections.map(c => [c.provider, c]))) } catch { /* optional */ } }
+  useEffect(() => { void loadCat() }, [rows.length])
+  const plan = async (id: string, v: string) => { try { await api('set_plan', { provider: id, plan: v }); await load(); await loadCat() } catch (e) { onToast((e as Error).message) } }
   const pin = async (id: string, model: string) => {
     const { error } = await supabase!.from('ai_connections').update({ model: model || null }).eq('user_id', owner).eq('provider_id', id)
     if (error) onToast(error.message); else await load()
@@ -66,7 +70,10 @@ export function Store({ owner, onToast }: { owner: string; onToast: Toast }) {
   id={c?.extra?.type === 'mcp' ? 'mcp' : id}
   src={c?.extra?.logo ?? PROVIDERS.find(p => p.id === id)?.logo}
 /><b>{name}</b>{c && <span className="tag">Connected {c.key_hint}</span>}</div>
-    {c && c.extra?.type !== 'mcp' && <select value={c.model ?? ''} onChange={e => void pin(id, e.target.value)}><option value="">Auto (best model)</option>{c.models.map(m => <option key={m}>{m}</option>)}</select>}
+    {c && c.extra?.type !== 'mcp' && <>
+      <div className="row"><select aria-label="Plan" value={cat[id]?.plan ?? 'free'} onChange={e => void plan(id, e.target.value)}><option value="free">Free API key</option><option value="paid">Paid API key</option></select></div>
+      <select value={c.model ?? ''} onChange={e => void pin(id, e.target.value)}><option value="">Auto (best available, with fallback)</option>{(cat[id]?.models ?? c.models.map(m => ({ id: m, free: true, quality: 0 }))).map(m => <option key={m.id} value={m.id}>{m.id}{cat[id]?.plan === 'paid' ? (m.free ? ' · free' : ' · paid') : ''}</option>)}</select>
+    </>}
     {c && <button className="danger-button" onClick={() => void remove(id)}>Disconnect</button>}
   </>
   return <><Title sub="Connect AI providers securely. API keys are encrypted on the server and are never returned to your browser.">AI Store</Title>

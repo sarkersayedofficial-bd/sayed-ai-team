@@ -56,9 +56,17 @@ const fmtDate = (date: string) => new Date(date).toLocaleDateString(undefined, {
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
+  const [linkError, setLinkError] = useState('')
 
   useEffect(() => {
     if (!supabase) { setCheckingSession(false); return }
+    // Invitation / password-reset links carry a token_hash that we verify ourselves.
+    const q = new URLSearchParams(window.location.search)
+    const hash = q.get('token_hash'), kind = q.get('type')
+    if (hash && (kind === 'invite' || kind === 'recovery' || kind === 'magiclink')) {
+      window.history.replaceState({}, '', window.location.pathname)
+      supabase.auth.verifyOtp({ token_hash: hash, type: kind }).then(({ error }) => { if (error) setLinkError(error.message) })
+    }
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
       setCheckingSession(false)
@@ -72,7 +80,7 @@ export default function App() {
 
   if (checkingSession) return <div className="auth-loading">Loading your secure workspace…</div>
   if (!isSupabaseConfigured || !supabase) return <SetupRequired />
-  if (!session) return <AuthScreen />
+  if (!session) return <><AuthScreen/>{linkError && <div className="toast toast-bad" role="alert"><AlertTriangle size={16}/><span>This link is invalid or has expired ({linkError}). Ask the owner to send a new invitation.</span></div>}</>
   return <Gate key={session.user.id} userId={session.user.id} email={session.user.email ?? ''} />
 }
 
@@ -151,6 +159,20 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
     loadWorkspace()
     return () => { cancelled = true }
   }, [userId])
+
+  // Projects created from Telegram (server side) appear here without a refresh.
+  const dataRef = useRef(data)
+  dataRef.current = data
+  useEffect(() => {
+    if (!dataLoaded || !supabase) return
+    const ch = supabase.channel(`ws-${userId}`).on('postgres_changes', { event: '*', schema: 'public', table: 'workspaces', filter: `user_id=eq.${userId}` }, payload => {
+      const next = (payload.new as { data?: Data } | null)?.data
+      if (!next || typeof next !== 'object') return
+      if (JSON.stringify({ ...emptyData, ...next, budget: { ...emptyData.budget, ...next.budget } }) === JSON.stringify(dataRef.current)) return
+      setData({ ...emptyData, ...next, budget: { ...emptyData.budget, ...next.budget } })
+    }).subscribe()
+    return () => { void supabase!.removeChannel(ch) }
+  }, [dataLoaded, userId])
 
   useEffect(() => {
     if (!dataLoaded || !supabase) return

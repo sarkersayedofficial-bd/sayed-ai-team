@@ -1,10 +1,11 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { audit, db, encryptionVersion, Fail, hasAppKey, must, needsRotation, open, rateLimit, redact, safeUrlChecked, seal, SITE, URL_, VERSION } from './base.ts'
-import { connections, headers, listModels, PRESETS, PROVIDER_INFO } from './providers.ts'
+import { connections, headers, listModels, modelCatalog, planOf, PRESETS, PROVIDER_INFO } from './providers.ts'
 import { githubRepo, githubStatus, gh, repoName, token } from './github.ts'
 import { cancelTask, mcp, post, runChat, summarize } from './agent.ts'
 import { decide } from './push.ts'
-import { notify, tg, webhook } from './telegram.ts'
+import { decideApproval } from './approvals.ts'
+import { notify, tg, transcribeBytes, webhook } from './telegram.ts'
 import * as drive from './gdrive.ts'
 import { safeFileName } from './pure.ts'
 import { assignRole, listRoles, removeRole, saveRole } from './roles.ts'
@@ -161,7 +162,7 @@ Deno.serve(async req => {
       case 'chat': {
         await rateLimit(`chat:${user.id}`, 30, 60, 'messages')
         const name = moderator ? String(access.email).split('@')[0] : 'You'
-        await runChat(owner, uuid(body.conversationId), { text: String(body.text ?? '').slice(0, 20000), fileIds: Array.isArray(body.fileIds) ? body.fileIds.map(uuid) : [], sender: name, senderUser: user.id, senderRole: moderator ? 'moderator' : 'admin', trusted: !moderator, agent: body.agent, source: 'web', requestId: body.requestId ? str(body.requestId, 80) : undefined })
+        await runChat(owner, uuid(body.conversationId), { text: String(body.text ?? '').slice(0, 20000), fileIds: Array.isArray(body.fileIds) ? body.fileIds.map(uuid) : [], sender: name, senderUser: user.id, senderRole: moderator ? 'moderator' : 'admin', trusted: !moderator, agent: body.agent ? String(body.agent) : 'auto', source: 'web', requestId: body.requestId ? str(body.requestId, 80) : undefined })
         return reply({ ok: true })
       }
       case 'tasks_list': {
@@ -250,6 +251,26 @@ Deno.serve(async req => {
           return reply({ ok: false, error: msg })
         }
       }
+      case 'models': {
+        const conns = await connections(owner)
+        return reply({ connections: conns.map((c) => ({ provider: c.provider_id, plan: planOf(c), selected: c.model, models: modelCatalog(c) })) })
+      }
+      case 'set_plan': {
+        ownerOnly()
+        const plan = body.plan === 'paid' ? 'paid' : 'free'
+        const p = str(body.provider, 40)
+        const row = must(await db.from('ai_connections').select('extra').eq('user_id', owner).eq('provider_id', p).maybeSingle())
+        if (!row) throw new Fail('That AI is not connected.', 404)
+        must(await db.from('ai_connections').update({ extra: { ...(row.extra ?? {}), plan }, model: null }).eq('user_id', owner).eq('provider_id', p))
+        return reply({ ok: true, plan })
+      }
+      case 'transcribe': {
+        await rateLimit(`transcribe:${user.id}`, 20, 60, 'voice messages')
+        const b64 = str(body.audio, 14_000_000)
+        const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))
+        if (bin.length > 9_000_000) throw new Fail('The voice message is too large.')
+        return reply({ text: await transcribeBytes(owner, bin.buffer, String(body.mime ?? 'audio/webm').slice(0, 40)) })
+      }
       case 'set_model': {
         ownerOnly()
         must(await db.from('ai_connections').update({ model: body.model ? str(body.model, 120) : null }).eq('user_id', owner).eq('provider_id', str(body.provider, 40)))
@@ -293,6 +314,7 @@ Deno.serve(async req => {
           throw new Fail('This approval has expired. Ask the AI to request it again.', 410)
         }
         if (a.kind === 'github_push' && a.ref_id) return reply({ message: await decide(owner, a.ref_id, action === 'approve', actor) })
+        if (a.kind === 'tool_permission') return reply({ message: await decideApproval(owner, a.id, action === 'approve', actor) })
         must(await db.from('approvals').update({ status: action === 'approve' ? 'approved' : 'rejected', decided_by: user.id, decided_at: new Date().toISOString() }).eq('id', a.id))
         await audit(owner, actor, `approval.${action}d`, { category: 'permission', target: ['approvals', a.id], details: { kind: a.kind, provider: a.provider } })
         return reply({ message: `Approval ${action}d.` })

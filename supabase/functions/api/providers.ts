@@ -35,7 +35,7 @@ export const PROVIDER_INFO: Record<string, { name: string; dashboard: string; ca
   deepinfra: { name: 'DeepInfra', dashboard: 'https://deepinfra.com/dash/api_keys', capabilities: ['chat', 'tools'], free_tier: false },
 }
 
-export type Conn = { provider_id: string; enc_key: string; model: string | null; models: string[]; status?: string; last_tested_at?: string | null; last_error?: string | null; extra: { base?: string; name?: string; mention?: string; type?: string; logo?: string } }
+export type Conn = { provider_id: string; enc_key: string; model: string | null; models: string[]; status?: string; last_tested_at?: string | null; last_error?: string | null; extra: { base?: string; name?: string; mention?: string; type?: string; logo?: string; plan?: string } }
 
 export const headers = (provider: string, key: string): Record<string, string> => ({
   'Content-Type': 'application/json',
@@ -100,19 +100,36 @@ async function geminiNativeModels(key: string, firstStatus: number, firstMessage
 }
 
 const NOT_CHAT = /embed|whisper|tts|image|audio|guard|moderat|imagen|veo|dall|rerank|realtime|transcri|aqa|babbage|davinci|live|computer|robotics|orpheus/i
-const HEAVY = [/sonnet/i, /gpt-[5-9](?!.*(mini|nano|pro|codex))/i, /gemini.*flash(?!.*lite)/i, /llama.*70b|gpt-oss-120b|qwen/i, /large/i, /sonar-pro/i]
-const LIGHT = [/flash-lite/i, /haiku/i, /nano|mini/i, /instant|8b|20b/i, /flash/i, /small/i, /^sonar$/i]
+const VISION = /gemini|gpt-4o|gpt-4\.1|gpt-5|claude|llama-?4|vision|pixtral|qwen.*vl|maverick|scout|grok-(4|vision)/i
 
-/** Best candidates first. A model the owner pinned in AI Store wins for heavy work. */
-export function pickModels(c: Conn, light: boolean): string[] {
+/** Higher is better. A name-based estimate: vendors do not publish a comparable quality score through their APIs. */
+export function quality(model: string): number {
+  const m = model.toLowerCase()
+  let q = 50
+  if (/opus|gpt-5(?!.*(mini|nano))|gemini-[2-9][\w.-]*pro|\bo3(?!-mini)|grok-4|sonnet-[4-9]|sonar-pro|deepseek-r1|maverick|405b|mistral-large|qwen3?-?(max|235)/.test(m)) q = 95
+  else if (/sonnet|gpt-4\.1(?!.*(mini|nano))|gpt-4o(?!-mini)|gemini[\w.-]*flash(?!.*lite)|70b|gpt-oss-120b|qwen.*(72|32b|plus)|deepseek-(chat|v3)|command-r-plus|large/.test(m)) q = 85
+  else if (/haiku|mini|flash-lite|8b|20b|small|gemma|nano|instant|lite/.test(m)) q = 65
+  if (/preview|exp/.test(m)) q -= 5
+  return q
+}
+
+/** The plan of one connection. The owner can set it per key; otherwise it follows what the vendor offers for free. */
+export const planOf = (c: Conn): 'free' | 'paid' => (c.extra as { plan?: string }).plan === 'paid' ? 'paid' : (c.extra as { plan?: string }).plan === 'free' ? 'free' : (PROVIDER_INFO[c.provider_id]?.free_tier ? 'free' : 'paid')
+
+/** Models the owner may choose for this key. A free key only lists models that can run without charge. */
+export function modelCatalog(c: Conn) {
+  const plan = planOf(c)
   let list = (c.models ?? []).filter(m => !NOT_CHAT.test(m))
-  // Never spend OpenRouter credit unless the owner pins a paid model.
-  if (c.provider_id === 'openrouter') list = list.filter(m => m.endsWith(':free'))
-  list.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
-  const rank = (m: string) => { const i = (light ? LIGHT : HEAVY).findIndex(r => r.test(m)); return (i < 0 ? 99 : i) + (/preview|exp/i.test(m) ? 0.5 : 0) }
-  list.sort((a, b) => rank(a) - rank(b))
-  const top = list.slice(0, 3)
-  return !light && c.model ? [c.model, ...top.filter(m => m !== c.model)] : top
+  if (c.provider_id === 'openrouter' && plan === 'free') list = list.filter(m => m.endsWith(':free'))
+  return list.map(id => ({ id, free: c.provider_id === 'openrouter' ? id.endsWith(':free') : plan === 'free', quality: quality(id) })).sort((a, b) => b.quality - a.quality || b.id.localeCompare(a.id, undefined, { numeric: true }))
+}
+
+/** Best candidates of one connection first; a model pinned by the owner leads for heavy work. */
+export function pickModels(c: Conn, light: boolean): string[] {
+  const list = modelCatalog(c).map(m => m.id)
+  if (light) return list.sort((a, b) => quality(a) - quality(b)).filter(m => quality(m) >= 65).slice(0, 3)
+  const top = list.slice(0, 4)
+  return c.model && list.includes(c.model) ? [c.model, ...top.filter(m => m !== c.model)] : top
 }
 
 export type Msg = { role: string; content: unknown; tool_calls?: unknown; tool_call_id?: string }
@@ -126,7 +143,7 @@ async function complete(owner: string, agent: string, c: Conn, model: string, me
   for (let round = 0; round < 6; round++) {
     const started = Date.now()
     const res = await call(c.provider_id, `${baseOf(c)}/chat/completions`, {
-      method: 'POST', headers: headers(c.provider_id, key), signal: AbortSignal.timeout(90000),
+      method: 'POST', headers: headers(c.provider_id, key), signal: AbortSignal.timeout(50000),
       body: JSON.stringify({ model, messages: msgs, ...(useTools ? { tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}) }),
     })
     const rate = Object.fromEntries([...res.headers].filter(([k]) => k.includes('ratelimit')))
@@ -157,22 +174,40 @@ async function complete(owner: string, agent: string, c: Conn, model: string, me
   return 'I stopped because this request needed too many tool steps.'
 }
 
-/** Automatic model choice with fallback: this agent's models first, then other connected AIs. */
-export async function ask(owner: string, agent: string, messages: Msg[], opts: { light?: boolean; tools?: Tool[]; all?: Conn[] } = {}) {
+const cooldown = new Map<string, number>()   // provider|model -> busy until (ms); per server instance
+const NOT_AVAILABLE = /not found|does not exist|decommission|unsupported|no longer|deprecated|not supported|permission|access/i
+
+/**
+ * Automatic model choice with quality-based fallback.
+ * Order: the AI the user addressed (if any) → paid keys by quality → free keys by quality.
+ * If a model is busy, rate limited or fails, the next best one answers, so the user gets a reply whenever any AI works.
+ */
+export async function ask(owner: string, agent: string, messages: Msg[], opts: { light?: boolean; tools?: Tool[]; all?: Conn[]; vision?: boolean } = {}) {
   const all = (opts.all ?? await connections(owner)).filter(c => c.extra.type !== 'mcp')
   if (!all.length) throw new Fail('Connect at least one AI provider in the AI Store first.', 400, 'no_provider')
-  const own = all.find(c => mentionOf(c) === agent)
-  const order = opts.light
-    ? [...all].sort((a, b) => ['groq', 'gemini', 'openrouter'].indexOf(b.provider_id) - ['groq', 'gemini', 'openrouter'].indexOf(a.provider_id))
-    : [...(own ? [own] : []), ...all.filter(c => c !== own && ['gemini', 'groq', 'openrouter'].includes(c.provider_id))]
-  let last = `"${agent}" is not connected.`
-  for (const c of order.length ? order : all) {
-    for (const model of pickModels(c, !!opts.light)) {
-      try {
-        const text = await complete(owner, agent, c, model, messages, opts.tools ?? [])
-        return { text, model, provider: c.provider_id }
-      } catch (e) { last = (e as Error).message }
+  const own = agent === 'auto' ? undefined : all.find(c => mentionOf(c) === agent)
+  type Cand = { c: Conn; model: string; paid: boolean; q: number; own: boolean }
+  const cands: Cand[] = []
+  for (const c of all) for (const model of (c === own ? pickModels(c, !!opts.light) : pickModels(c, !!opts.light).slice(0, 3))) cands.push({ c, model, paid: planOf(c) === 'paid' && !(c.provider_id === 'openrouter' && model.endsWith(':free')), q: quality(model), own: c === own })
+  cands.sort((a, b) => Number(b.own) - Number(a.own)
+    || (opts.light ? Number(a.paid) - Number(b.paid) || a.q - b.q : Number(b.paid) - Number(a.paid) || b.q - a.q))
+  if (opts.vision) cands.sort((a, b) => Number(VISION.test(b.model)) - Number(VISION.test(a.model)))
+  const now = Date.now()
+  const ready = cands.filter(x => (cooldown.get(`${x.c.provider_id}|${x.model}`) ?? 0) < now)
+  const order = [...ready, ...cands.filter(x => !ready.includes(x))]
+  const deadline = now + 100_000
+  let last = '', tried = 0
+  for (const x of order) {
+    if (Date.now() > deadline || tried >= 10) break
+    tried++
+    try {
+      const text = await complete(owner, agent, x.c, x.model, messages, opts.tools ?? [])
+      if (text.trim()) return { text, model: x.model, provider: x.c.provider_id, tried }
+      last = `${x.model}: empty reply`
+    } catch (e) {
+      last = (e as Error).message
+      cooldown.set(`${x.c.provider_id}|${x.model}`, Date.now() + (NOT_AVAILABLE.test(last) ? 600_000 : 60_000))
     }
   }
-  throw new Fail(last, 502)
+  throw new Fail(`Every connected AI is busy or unavailable right now (${tried} tried). Last error: ${last.slice(0, 200)}`, 503, 'all_busy')
 }

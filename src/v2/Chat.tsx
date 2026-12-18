@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, Mic, Paperclip, Send, Trash2, Plus, MessageSquare, Sparkles, X } from 'lucide-react'
 import { supabase } from '../supabase'
+import { Markdown } from './Markdown'
 import { api, download, Logo, upload, useRows, when } from './lib'
 
 type Conv = { id: string; title: string; kind: string; project_id: string | null; agent_id: string | null; status: string; updated_at: string }
@@ -26,7 +27,7 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
   const end = useRef<HTMLDivElement>(null)
 
   const conv = fresh ? undefined : convs.rows.find(c => c.id === current) ?? convs.rows[0]
-  const chosen = agent || conv?.agent_id || agents.rows[0]?.id || ''
+  const chosen = agent || 'auto'
   const fail = (e: unknown) => onToast((e as Error).message)
 
   const loadMessages = async (id: string) => {
@@ -315,6 +316,7 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
                   aria-label="AI agent"
                   disabled={!agents.rows.length}
                 >
+                  <option value="auto">Auto (best available)</option>
                   {agents.rows.map(a => <option key={a.id} value={a.id}>{a.id}</option>)}
                 </select>
 
@@ -360,7 +362,7 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
                       <time>{when(m.created_at)}</time>
                     </div>
                     <div className="chat2-message-body">
-                      <p>{m.content}</p>
+                      <Markdown text={m.content}/>
                       {m.attachments?.files?.map(f =>
                         <button
                           key={f.id}

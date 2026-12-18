@@ -10,6 +10,9 @@ const corsFor = (req: Request) => {
 
 type Delivery = 'smtp' | 'mail_api' | 'manual_link'
 
+/** Our own sign-in link. It does not depend on Supabase's Site URL / redirect allow-list: the app verifies the token itself. */
+const ownLink = (hashed: string | undefined | null, type: 'invite' | 'recovery') => hashed ? `${SITE}/?token_hash=${encodeURIComponent(hashed)}&type=${type}` : null
+
 /** Sends through a transactional mail API when one is configured by secret. Returns false when none is. */
 async function sendViaMailApi(to: string, link: string): Promise<boolean> {
   const from = Deno.env.get('MAIL_FROM') ?? ''
@@ -75,46 +78,30 @@ Deno.serve(async (req) => {
     if (waiting) {
       const { data: account } = await admin.auth.admin.getUserById(waiting.member_id)
       if (account.user?.email_confirmed_at) {
-        const { error: resetError } = await admin.auth.resetPasswordForEmail(email, { redirectTo: SITE })
-        if (resetError) {
-          const { data: l } = await admin.auth.admin.generateLink({ type: 'recovery', email, options: { redirectTo: SITE } })
-          if (l?.properties?.action_link) { await record(waiting.member_id, 'manual_link', resetError.message); return reply({ ok: true, emailSent: false, delivery: 'manual_link', link: l.properties.action_link, note: `The email could not be sent (${resetError.message}). Share this password link with the person yourself.` }) }
-          await record(waiting.member_id, 'failed', resetError.message)
-          return reply({ error: `Could not send the email: ${resetError.message}` }, 502)
-        }
-        await record(waiting.member_id, 'smtp', null)
-        return reply({ ok: true, emailSent: true, delivery: 'smtp' })
+        const { data: l, error: le } = await admin.auth.admin.generateLink({ type: 'recovery', email })
+        const rl = ownLink(l?.properties?.hashed_token, 'recovery')
+        if (le || !rl) { await record(waiting.member_id, 'failed', le?.message ?? 'no link'); return reply({ error: `Could not create a sign-in link: ${le?.message ?? 'unknown error'}` }, 502) }
+        let sent = false, why = ''
+        try { sent = await sendViaMailApi(email, rl) } catch (e) { why = (e as Error).message }
+        await record(waiting.member_id, sent ? 'mail_api' : 'manual_link', why || null)
+        return reply({ ok: true, emailSent: sent, delivery: sent ? 'mail_api' : 'manual_link', ...(sent ? {} : { link: rl, note: why ? `Mail API failed (${why}). Share this link yourself.` : 'No mail service is configured, so share this link yourself.' }) })
       }
     }
 
     let userId: string | null = null
-    let delivery: Delivery = 'smtp'
+    let delivery: Delivery = 'mail_api'
     let link: string | null = null
     let note: string | null = null
 
-    // 1) A configured transactional mail API is the most reliable path.
-    const { data: gen, error: genError } = await admin.auth.admin.generateLink({ type: 'invite', email, options: { redirectTo: SITE } })
-    if (!genError && gen?.user) {
-      userId = gen.user.id
-      link = gen.properties?.action_link ?? null
-      if (link) {
-        try { if (await sendViaMailApi(email, link)) { delivery = 'mail_api'; link = null } else link = null } catch (e) { note = `Mail API failed: ${(e as Error).message}`; delivery = 'manual_link' }
-      }
-    } else if (genError && /already|registered|exists/i.test(genError.message)) {
-      return reply({ error: 'This email already has an account. Ask them to sign in, or use "Forgot password".' }, 409)
-    }
-    if (!userId) return reply({ error: `Could not create the invitation: ${genError?.message ?? 'unknown error'}` }, 400)
-
-    // 2) No mail API: use Supabase's own mailer. If it fails (default SMTP is rate limited), hand back the link.
-    if (delivery === 'smtp') {
-      const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: SITE })
-      if (inviteError) {
-        delivery = 'manual_link'
-        link = gen?.properties?.action_link ?? null
-        note = `Supabase could not send the email (${inviteError.message}). Configure custom SMTP in Supabase Auth, or set BREVO_API_KEY/RESEND_API_KEY and MAIL_FROM.`
-      }
-    }
-    if (delivery === 'manual_link' && !link) link = gen?.properties?.action_link ?? null
+    const { data: gen, error: genError } = await admin.auth.admin.generateLink({ type: 'invite', email })
+    if (genError && /already|registered|exists/i.test(genError.message)) return reply({ error: 'This email already has an account. Ask them to sign in, or use "Forgot password".' }, 409)
+    if (genError || !gen?.user) return reply({ error: `Could not create the invitation: ${genError?.message ?? 'unknown error'}` }, 400)
+    userId = gen.user.id
+    link = ownLink(gen.properties?.hashed_token, 'invite')
+    if (!link) return reply({ error: 'Could not create the invitation link.' }, 500)
+    try {
+      if (await sendViaMailApi(email, link)) { delivery = 'mail_api'; link = null } else { delivery = 'manual_link'; note = 'No mail service is configured, so the email was not sent. Share the link below with the person yourself.' }
+    } catch (e) { delivery = 'manual_link'; note = `Mail API failed: ${(e as Error).message}. Share the link below yourself.` }
 
     const { data: existing } = await admin.from('workspace_members').select('invited_by').eq('member_id', userId).maybeSingle()
     if (existing && existing.invited_by !== user.id) return reply({ error: 'This email cannot be invited.' }, 409)
