@@ -34,3 +34,8 @@ Actions: `gdrive_status|auth_url|callback|disconnect|upload|download|delete`. Re
 
 ## Tests
 `npx tsx supabase/tests/pure.test.ts` (pure logic); `supabase/tests/security_checks.sql` (grants/RLS checks, read-only; no failing rows = pass). Rollback: `supabase/rollback_20261217000000_backend_complete.down.sql`.
+
+## Files and images made by AI (media.ts)
+- Tool `create_document`: PDF (Latin text only), DOCX and XLSX built without external services.
+- Tool `generate_image`: uses a connected Gemini (`gemini-2.5-flash-image`) or OpenAI (`gpt-image-1`) key. Free Gemini keys may not include image generation.
+- Both are on for every AI unless a deny rule exists for provider `media` (Plugins → Connectors toggles it per AI).

@@ -3,8 +3,8 @@ import { supabase } from '../supabase'
 import { api, Logo, Title, useRows, when } from './lib'
 
 type Toast = (m: string) => void
-type Tab = 'Integrations' | 'MCP servers' | 'Permissions' | 'Approvals' | 'AI Roles' | 'Activity'
-const TABS: Tab[] = ['Integrations', 'MCP servers', 'Permissions', 'Approvals', 'AI Roles', 'Activity']
+type Tab = 'Integrations' | 'Connectors' | 'MCP servers' | 'Permissions' | 'Approvals' | 'AI Roles' | 'Activity'
+const TABS: Tab[] = ['Integrations', 'Connectors', 'MCP servers', 'Permissions', 'Approvals', 'AI Roles', 'Activity']
 const ACTIONS = ['read', 'write', 'execute', 'delete', 'approve', 'deploy', 'manage_credentials']
 
 type Conn = { provider_id: string; key_hint: string; status?: string; last_error?: string | null; last_tested_at?: string | null; models: string[]; extra: { name?: string; logo?: string; type?: string } }
@@ -104,6 +104,42 @@ function Mcp({ owner, onToast }: { owner: string; onToast: Toast }) {
         <button className="danger-button" onClick={() => { if (confirm('Disconnect this MCP server?')) void act(s.provider_id, () => api('disconnect', { provider: s.provider_id }), 'MCP server disconnected') }}>Disconnect</button>
       </div>
     </div>)}
+  </>
+}
+
+type Ai = { provider: string; mention: string; mcp: boolean }
+/** One switch per AI per tool, so every AI can have its own set of connectors. */
+function Connectors({ onToast }: { onToast: Toast }) {
+  const [ais, setAis] = useState<Ai[]>([])
+  const [perms, setPerms] = useState<Perm[]>([])
+  const load = useCallback(async () => {
+    const [m, p] = await Promise.all([api<{ connections: Ai[] }>('models'), api<{ permissions: Perm[] }>('integrations')])
+    setAis(m.connections.filter(c => !c.mcp)); setPerms(p.permissions)
+  }, [])
+  useEffect(() => { void load().catch(e => onToast((e as Error).message)) }, [load, onToast])
+  const find = (ai: string, provider: string, action: string, allowed: boolean) => perms.find(x => x.subject_kind === 'agent' && x.subject_id === ai && x.provider === provider && x.action === action && x.tool === '*' && x.allowed === allowed)
+  const cols: { key: string; label: string; hint: string; provider: string; action: string; defaultOn: boolean }[] = [
+    { key: 'gh-r', label: 'GitHub read', hint: 'Read repos and files', provider: 'github', action: 'read', defaultOn: false },
+    { key: 'gh-w', label: 'GitHub push request', hint: 'Ask to push (you still approve)', provider: 'github', action: 'write', defaultOn: false },
+    { key: 'media', label: 'Files & images', hint: 'PDF, Word, Excel, pictures', provider: 'media', action: 'execute', defaultOn: true },
+  ]
+  const isOn = (ai: string, c: typeof cols[number]) => c.defaultOn ? !find(ai, c.provider, c.action, false) : !!find(ai, c.provider, c.action, true)
+  const toggle = async (ai: string, c: typeof cols[number]) => {
+    try {
+      const on = isOn(ai, c)
+      if (c.defaultOn) {
+        if (on) await api('permission_set', { subject_kind: 'agent', subject_id: ai, provider: c.provider, tool: '*', permission_action: c.action, allowed: false })
+        else { const r = find(ai, c.provider, c.action, false); if (r) await api('permission_remove', { id: r.id }) }
+      } else if (on) { const r = find(ai, c.provider, c.action, true); if (r) await api('permission_remove', { id: r.id }) }
+      else await api('permission_set', { subject_kind: 'agent', subject_id: ai, provider: c.provider, tool: '*', permission_action: c.action, allowed: true })
+      await load(); onToast('Saved')
+    } catch (e) { onToast((e as Error).message) }
+  }
+  return <>
+    <div className="v2-card"><b>Connectors per AI</b><small>Choose which tools each AI may use. Memory and projects are always on for you; scheduling works for your own messages. Anything off here can still be requested — the AI will ask you and you approve in chat or Telegram.</small></div>
+    {ais.length === 0 ? <p>Connect an AI in the AI Store first.</p> : <div className="v2-card"><table className="plug-table"><thead><tr><th>AI</th>{cols.map(c => <th key={c.key} title={c.hint}>{c.label}</th>)}</tr></thead><tbody>
+      {ais.map(a => <tr key={a.provider}><td><b>{a.mention}</b></td>{cols.map(c => <td key={c.key}><label className="switch-line"><input type="checkbox" checked={isOn(a.mention, c)} onChange={() => void toggle(a.mention, c)}/> {isOn(a.mention, c) ? 'On' : 'Off'}</label></td>)}</tr>)}
+    </tbody></table></div>}
   </>
 }
 
@@ -213,6 +249,7 @@ export function Plugins({ owner, onToast, go }: { owner: string; onToast: Toast;
     <Title sub="Connect services, control what AI may do, and review what it did.">Plugins</Title>
     <div className="plug-tabs" role="tablist">{TABS.map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
     {tab === 'Integrations' && <Integrations owner={owner} onToast={onToast} go={go}/>}
+    {tab === 'Connectors' && <Connectors onToast={onToast}/>}
     {tab === 'MCP servers' && <Mcp owner={owner} onToast={onToast}/>}
     {tab === 'Permissions' && <Permissions onToast={onToast}/>}
     {tab === 'Approvals' && <Approvals onToast={onToast}/>}

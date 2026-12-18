@@ -1,6 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { audit, db, encryptionVersion, Fail, hasAppKey, must, needsRotation, open, rateLimit, redact, safeUrlChecked, seal, SITE, URL_, VERSION } from './base.ts'
-import { connections, headers, listModels, modelCatalog, planOf, PRESETS, PROVIDER_INFO } from './providers.ts'
+import { connections, headers, listModels, mentionOf, modelCatalog, planOf, PRESETS, PROVIDER_INFO } from './providers.ts'
 import { githubRepo, githubStatus, gh, repoName, token } from './github.ts'
 import { cancelTask, mcp, post, runChat, summarize } from './agent.ts'
 import { decide } from './push.ts'
@@ -253,7 +253,7 @@ Deno.serve(async req => {
       }
       case 'models': {
         const conns = await connections(owner)
-        return reply({ connections: conns.map((c) => ({ provider: c.provider_id, plan: planOf(c), selected: c.model, models: modelCatalog(c) })) })
+        return reply({ connections: conns.map((c) => ({ provider: c.provider_id, mention: mentionOf(c), mcp: c.extra.type === 'mcp', plan: planOf(c), selected: c.model, models: modelCatalog(c) })) })
       }
       case 'set_plan': {
         ownerOnly()
