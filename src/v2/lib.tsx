@@ -27,10 +27,11 @@ export function useRows<T>(query: () => PromiseLike<{ data: unknown; error: { me
 export function Logo({ id, src, size = 22 }: { id: string; src?: string; size?: number }) {
   const [broken, setBroken] = useState(false)
   const key = id.startsWith('mcp') ? 'mcp' : id
-  const url = src ?? (id === 'groq' ? 'https://groq.com/favicon.ico' : '')
+  const local = ['xai', 'gdrive'].includes(id) ? `/logos/${id}.svg` : ''
+  const url = src ?? (id === 'groq' ? 'https://groq.com/favicon.ico' : local)
   const style = { width: size, height: size, display: 'inline-block', flexShrink: 0 }
   if (LOGOS[key]) return <span style={style} title={id} dangerouslySetInnerHTML={{ __html: LOGOS[key] }}/>
-  if (url && !broken) return <img style={style} src={url} alt={id} onError={() => setBroken(true)}/>
+  if (url && !broken) return <img className={id === 'xai' ? 'logo-mono' : undefined} style={style} src={url} alt={id} onError={() => setBroken(true)}/>
   const hue = [...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7)
   return <span style={{ ...style, display: 'inline-grid', placeItems: 'center', borderRadius: Math.max(6, size / 4), background: `hsl(${hue} 55% 42%)`, color: '#fff', fontWeight: 800, fontSize: Math.round(size * 0.42), letterSpacing: '-.02em' }} className="logo-text" title={id}>{id.slice(0, 2).replace(/^./, ch => ch.toUpperCase())}</span>
 }

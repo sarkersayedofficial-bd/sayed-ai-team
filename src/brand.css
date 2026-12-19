@@ -85,3 +85,58 @@ html[data-theme=light] .menubar { background: rgba(243, 245, 250, .9); }
   .chat2-main { height: calc(100dvh - 205px) !important; }
 }
 @keyframes sheet-up { from { transform: translateY(40px); opacity: 0 } to { transform: none; opacity: 1 } }
+
+/* ---------- Plugins: AI connectors ---------- */
+.cx { display: grid; gap: 14px; }
+.cx-crumbs { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted, #8b93a7); }
+.cx-crumbs button { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.cx-crumbs [aria-current] { color: var(--text, inherit); font-weight: 600; }
+.cx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cx-grid-ai { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.cx-logo { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line, rgba(128,128,150,.28)); background: rgba(128,128,150,.1); flex-shrink: 0; }
+.cx-logo-lg { width: 52px; height: 52px; border-radius: 12px; }
+.cx-logo .logo-mono, .logo-mono { filter: none; }
+.cx-ai { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; cursor: pointer; font: inherit; color: inherit; padding: 14px; }
+.cx-ai:hover:not(.cx-dim) { border-color: rgba(124,108,255,.6); }
+.cx-dim { opacity: .75; cursor: default; }
+.cx-ai-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.cx-ai-text small, .cx-ai-text em { color: var(--muted, #8b93a7); font-style: normal; font-size: 12px; }
+.cx-arrow { color: var(--muted, #8b93a7); flex-shrink: 0; }
+.cx-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cx-title { flex: 1; min-width: 180px; }
+.cx-title h2 { margin: 0; font-size: 20px; }
+.cx-title small { color: var(--muted, #8b93a7); }
+.cx-back { flex-shrink: 0; }
+.cx-pill { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line, rgba(128,128,150,.35)); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.cx-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cx-bar select { width: auto; min-width: 150px; }
+.cx-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; border: 1px solid var(--line, rgba(128,128,150,.3)); }
+.cx-tabs button { border: 0; background: none; color: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px; }
+.cx-tabs button.on { background: rgba(124,108,255,.22); font-weight: 600; }
+.cx-sync { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted, #8b93a7); }
+.cx-card { display: grid; gap: 8px; padding: 14px; align-content: start; }
+.cx-card-top { display: flex; align-items: center; gap: 10px; }
+.cx-card-top b { flex: 1; min-width: 0; }
+.cx-card p { margin: 0; font-size: 13px; color: var(--muted, #8b93a7); }
+.cx-meta { font-size: 12px; color: var(--muted, #8b93a7); }
+.cx-badge { font-size: 11px; color: var(--muted, #8b93a7); opacity: .85; }
+.cx-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.cx-actions .secondary-button, .cx-actions .danger-button, .cx-actions .primary-button { padding: 7px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.cx-note { display: grid; gap: 4px; padding: 16px; }
+.cx-empty, .cx-foot { font-size: 12.5px; color: var(--muted, #8b93a7); margin: 0; }
+.cx-foot { display: flex; gap: 6px; align-items: flex-start; }
+.cx-foot svg { flex-shrink: 0; margin-top: 2px; }
+.cx-warn { font-size: 13px; }
+.cx-modal-bg { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.55); }
+.cx-modal { width: min(460px, 100%); display: grid; gap: 10px; max-height: 90vh; overflow: auto; }
+.cx-modal h3 { margin: 0; }
+.cx-modal p { margin: 0; font-size: 13.5px; }
+.cx-dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+.cx-dl dt { color: var(--muted, #8b93a7); } .cx-dl dd { margin: 0; }
+.cx-code { display: block; padding: 10px 12px; border-radius: 8px; background: rgba(128,128,150,.15); font-size: 14px; user-select: all; }
+@media (max-width: 960px) { .cx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) {
+  .cx-grid { grid-template-columns: 1fr; }
+  .cx-sync { margin-left: 0; }
+  .cx-bar select { flex: 1; }
+}

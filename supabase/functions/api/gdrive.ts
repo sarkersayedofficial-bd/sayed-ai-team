@@ -142,3 +142,13 @@ export async function disconnect(owner: string) {
   await db.from('storage_providers').update({ status: 'disconnected', account_ref: null, last_error: null }).eq('user_id', owner).eq('provider', 'gdrive')
   await audit(owner, { label: 'admin' }, 'storage.gdrive_disconnected', { category: 'security' })
 }
+
+/** Files this app saved in the owner's Drive folder (the drive.file scope cannot see anything else). */
+export async function listFiles(owner: string, limit = 50) {
+  const tok = await accessToken(owner)
+  const parent = await folderId(tok)
+  const q = encodeURIComponent(`'${parent}' in parents and trashed=false`)
+  const res = await google(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=${Math.min(limit, 100)}&orderBy=modifiedTime desc&fields=files(id,name,mimeType,size,modifiedTime)`, { headers: { Authorization: `Bearer ${tok}` } })
+  if (!res.ok) await gfail(res, 'listing')
+  return (await res.json()).files as { id: string; name: string; mimeType: string; size?: string; modifiedTime: string }[]
+}

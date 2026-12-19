@@ -1,4 +1,5 @@
 import { audit, db, Fail, must, open, rateLimit, toB64 } from './base.ts'
+import { telegramBlocked } from './connectors.ts'
 import { agentNames, runChat } from './agent.ts'
 import { connections } from './providers.ts'
 import { decide } from './push.ts'
@@ -176,6 +177,10 @@ export async function webhook(secret: string, update: any) { // deno-lint-ignore
     if (conv!.status === 'paused' && !isCommand) {
       return void await say(tok, chat, '⏸ This project is paused. Send @resume project <name> to continue, or @new project <name> to start another.')
     }
+
+    // An AI the owner switched off for Telegram (Plugins → connectors) does not answer here.
+    const blocked = (await telegramBlocked(owner)).filter(n => new RegExp(`(^|\\s)@${n}\\b`, 'i').test(text))
+    if (blocked.length) return void await say(tok, chat, `@${blocked[0]} is switched off for Telegram. You can turn it back on in the web app under Plugins.`)
 
     const fileIds: string[] = []
     if (msg.photo?.length) { const best = msg.photo[msg.photo.length - 1]; fileIds.push(await ingest(owner, tok, best.file_id, `photo-${msg.message_id}.jpg`, 'image/jpeg', conv!.id)); text ||= 'Please look at this image and help me.' }

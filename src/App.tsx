@@ -121,15 +121,23 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
   const [modal, setModal] = useState<'project' | 'task' | 'memory' | 'audit' | null>(null)
   const [toast, setToast] = useState('')
   useEffect(() => {
-    // Returning from Google's sign-in page: finish connecting Google Drive.
+    // Returning from Google's or GitHub's sign-in page: finish connecting, then enable the connector for the AI that asked.
     const q = new URLSearchParams(window.location.search)
     const state = q.get('state'), code = q.get('code'), denied = q.get('error')
-    if (!state?.startsWith('gd.')) return
+    const isGd = !!state?.startsWith('gd.'), isGh = !!state?.startsWith('gh.')
+    if (!isGd && !isGh) return
     window.history.replaceState({}, '', window.location.pathname)
     if (isModerator) return
-    setPage('Cloud Library')
-    if (denied || !code) { setToast('Google Drive connection was cancelled.'); return }
-    api('gdrive_callback', { code, state }).then(() => setToast('Google Drive connected')).catch(e => setToast((e as Error).message))
+    let pending: { ai: string; provider: string; connector: string } | null = null
+    try { pending = JSON.parse(sessionStorage.getItem('sv-connect') ?? 'null'); sessionStorage.removeItem('sv-connect') } catch { /* ignore */ }
+    const label = isGd ? 'Google Drive' : 'GitHub'
+    setPage(pending ? 'Plugins' : isGd ? 'Cloud Library' : 'GitHub')
+    if (pending) try { sessionStorage.setItem('sv-connect-open', JSON.stringify(pending.provider)) } catch { /* ignore */ }
+    if (denied || !code) { setToast(`${label} connection was cancelled.`); return }
+    api(isGd ? 'gdrive_callback' : 'github_oauth_exchange', { code, state })
+      .then(() => pending ? api('connector_enable', { ai: pending.ai, connector: pending.connector }) : undefined)
+      .then(() => setToast(pending ? `${label} connected` : `${label} connected`))
+      .catch(e => setToast((e as Error).message))
   }, [])
   const [selectedTask, setSelectedTask] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)

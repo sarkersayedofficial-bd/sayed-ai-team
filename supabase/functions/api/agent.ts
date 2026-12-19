@@ -3,6 +3,7 @@ import { audit, db, Fail, guardedFetch, guardedFetchFollow, must, open, toB64 } 
 import { ask, connections, mentionOf, type Conn, type Msg, type Tool } from './providers.ts'
 import { handleProjectCommand } from './projects.ts'
 import { requestApproval } from './approvals.ts'
+import * as drive from './gdrive.ts'
 import { generateImage, makeDocx, makePdf, makeXlsx, MIME } from './media.ts'
 import { filePath, gh, repoName, token } from './github.ts'
 import { pushCard } from './telegram.ts'
@@ -129,6 +130,21 @@ async function toolsFor(owner: string, agent: string, conv: { id: string; projec
     const ext = img.mime.includes('jpeg') ? 'jpg' : img.mime.includes('webp') ? 'webp' : 'png'
     return `Image created (${await keep(`${String(a.name || 'image').replace(/\.\w+$/, '')}.${ext}`, img.bytes, img.mime)}) with ${img.provider}. It is attached to your reply.`
   } })
+  // Google Drive: read-only, and only files this app itself saved (the drive.file scope cannot see anything else).
+  {
+    const rows = (must(await db.from('integration_permissions').select('subject_kind,subject_id,provider,tool,resource,action,allowed').eq('user_id', owner).eq('provider', 'gdrive')) ?? []) as PermRow[]
+    if (decidePermission(rows, { agent, provider: 'gdrive', action: 'read' }).allowed && (await drive.status(owner).catch(() => null))?.connected) {
+      tools.push({ name: 'drive_list', description: 'List the files that Sayvonex saved in the owner\'s Google Drive folder.', parameters: { type: 'object', properties: {} }, run: async () => { try { return JSON.stringify(await drive.listFiles(owner)) } catch (e) { return `Drive error: ${(e as Error).message}` } } })
+      tools.push({ name: 'drive_read', description: 'Read a text file from the Drive folder by its id (from drive_list). Binary files cannot be read.', parameters: { type: 'object', properties: { id: str }, required: ['id'] }, run: async a => {
+        try {
+          const bytes = await drive.downloadFile(owner, String(a.id))
+          if (bytes.length > 400_000) return 'That file is larger than 400 KB.'
+          const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+          return clip(text, 12000)
+        } catch (e) { return e instanceof TypeError ? 'That file is not text and cannot be read.' : `Drive error: ${(e as Error).message}` }
+      } })
+    }
+  }
   tools.push({ name: 'read_url', description: 'Fetch and read a public web page (https only). Use it for any link the user gives you, and describe only what the page really says.', parameters: { type: 'object', properties: { url: str }, required: ['url'] }, run: async a => {
     try {
       const res = await guardedFetchFollow(String(a.url), { headers: { 'user-agent': 'SayedAITeam/2.0 (+https://sayed-ai-team.pages.dev)', accept: 'text/html,text/plain,application/json' }, signal: AbortSignal.timeout(15_000) })

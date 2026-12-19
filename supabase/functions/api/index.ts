@@ -7,6 +7,7 @@ import { decide } from './push.ts'
 import { decideApproval } from './approvals.ts'
 import { notify, tg, transcribeBytes, webhook } from './telegram.ts'
 import * as drive from './gdrive.ts'
+import * as cx from './connectors.ts'
 import { safeFileName } from './pure.ts'
 import { assignRole, listRoles, removeRole, saveRole } from './roles.ts'
 import { decidePermission, type PermAction, sniffImage } from './pure.ts'
@@ -384,6 +385,14 @@ Deno.serve(async req => {
         await audit(owner, actor, 'github.connected', { category: 'security', details: { login: me.login } })
         return reply({ login: me.login })
       }
+      case 'github_oauth_url': { ownerOnly(); return reply({ url: await cx.githubOauthUrl(owner) }) }
+      case 'github_oauth_exchange': {
+        ownerOnly()
+        await rateLimit(`ghoauth:${user.id}`, 10, 300, 'connection attempts')
+        const r = await cx.githubOauthExchange(owner, str(body.code, 500), str(body.state, 4000))
+        await recordIntegration(owner, 'github', true, null, { auth_type: 'oauth' })
+        return reply(r)
+      }
       case 'github_disconnect': {
         ownerOnly()
         must(await db.from('server_secrets').update({ github_enc: null }).eq('user_id', owner))
@@ -404,6 +413,11 @@ Deno.serve(async req => {
         const commits = list ? (await gh(tok, `/repos/${list}/commits?per_page=20`)).map((c: any) => ({ sha: c.sha, url: c.html_url, message: c.commit.message.split('\n')[0], author: c.commit.author.name, date: c.commit.author.date })) : []
         return reply({ repos, repo: list, commits })
       }
+
+      // ----- Connectors (per-AI access to GitHub / Google Drive / Telegram) -----
+      case 'connectors_overview': ownerOnly(); return reply(await cx.overview(owner))
+      case 'connector_enable': { ownerOnly(); await cx.enable(owner, actor, str(body.ai, 60), str(body.connector, 20)); return reply({ ok: true }) }
+      case 'connector_disable': { ownerOnly(); return reply(await cx.disable(owner, actor, str(body.ai, 60), str(body.connector, 20))) }
 
       // ----- Telegram -----
       case 'telegram_connect': {
