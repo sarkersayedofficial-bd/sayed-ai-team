@@ -344,30 +344,44 @@ function AuthScreen() {
       setBusy(false)
     }
   }
+  const themeState = useTheme()
   return (
-    <div className="auth-screen">
-      <div className="auth-card">
-        <div className="brand-mark auth-mark"><Sparkles size={20}/></div>
-        <div className="eyebrow">SAYED AI TEAM · PERSONAL WORKSPACE</div>
-        <h1>Welcome back.</h1>
-        <p>Sign in to access your private projects, tasks and shared memory.</p>
-        <form onSubmit={submit}>
-          <label className="field">
-            <span>Email address</span>
-            <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/>
-          </label>
-          <label className="field">
-            <span>Password</span>
-            <input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password"/>
-          </label>
-          {error && <div className="auth-error">{error}</div>}
-          {message && <div className="auth-info">{message}</div>}
-          <button className="primary-button auth-submit" disabled={busy}>
-            {busy ? 'Please wait…' : 'Sign in securely'} <ArrowRight size={15}/>
-          </button>
-        </form>
-        <div className="auth-foot"><ShieldCheck size={14}/> Private login · Authorized account only</div>
+    <div className="auth-screen lg">
+      <div className="lg-top"><Logo height={34}/><ThemeToggle theme={themeState.theme} toggle={themeState.toggle}/></div>
+      <div className="lg-wrap">
+        <section className="lg-brand" aria-hidden="false">
+          <span className="lg-kicker">AI TEAM WORKSPACE</span>
+          <h2>One workspace for every AI you use.</h2>
+          <p>Chat with several AI models in one room, connect your tools, and approve every important action yourself.</p>
+          <ul>
+            <li><Users size={16}/> Group chat with ChatGPT, Claude, Gemini, Grok and more</li>
+            <li><ShieldCheck size={16}/> You approve pushes, deployments and other changes</li>
+            <li><Sparkles size={16}/> Connect GitHub, Google Drive, Telegram and MCP tools</li>
+          </ul>
+        </section>
+        <div className="auth-card lg-card">
+          <div className="eyebrow">SIGN IN</div>
+          <h1>Welcome back</h1>
+          <p>Sign in to your private Sayvonex workspace.</p>
+          <form onSubmit={submit}>
+            <label className="field">
+              <span>Email address</span>
+              <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/>
+            </label>
+            <label className="field">
+              <span>Password</span>
+              <input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password"/>
+            </label>
+            {error && <div className="auth-error" role="alert">{error}</div>}
+            {message && <div className="auth-info" role="status">{message}</div>}
+            <button className="primary-button auth-submit" disabled={busy}>
+              {busy ? 'Please wait…' : 'Sign in'} <ArrowRight size={15}/>
+            </button>
+          </form>
+          <div className="auth-foot"><ShieldCheck size={14}/> Private login · Authorized accounts only</div>
+        </div>
       </div>
+      <footer className="lg-foot">Sayvonex · SaaS Workspace · v{APP_VERSION}</footer>
     </div>
   )
 }
@@ -448,7 +462,7 @@ function GroupChat({ userId, projectId, projectName, memories, canClear, onToast
     if (!value || !supabase) return
     setDraft('')
     await post('user', 'You', value)
-    await post('manager', 'Sayed AI Manager', `নতুন নির্দেশনা পেয়েছি। প্রথমে ${agent(agentId).name}-কে কাজটি দেব। উত্তর পাওয়ার পর সেটি এখানে যোগ করলে পরবর্তী AI-কে পাঠানোর জন্য প্রস্তুত করব।`)
+    await post('manager', 'Sayvonex Manager', `নতুন নির্দেশনা পেয়েছি। প্রথমে ${agent(agentId).name}-কে কাজটি দেব। উত্তর পাওয়ার পর সেটি এখানে যোগ করলে পরবর্তী AI-কে পাঠানোর জন্য প্রস্তুত করব।`)
   }
 
   const contextFor = () => {
@@ -461,7 +475,7 @@ function GroupChat({ userId, projectId, projectName, memories, canClear, onToast
     if (!reply.trim()) return
     await post('agent', agent(agentId).name, reply, agentId)
     setReply('')
-    await post('manager', 'Sayed AI Manager', `${agent(agentId).name}-এর উত্তর Team Room-এ যোগ হয়েছে। এখন চাইলে অন্য AI Member নির্বাচন করে তার কাছে আগের আলোচনা পাঠাতে পারো।`)
+    await post('manager', 'Sayvonex Manager', `${agent(agentId).name}-এর উত্তর Team Room-এ যোগ হয়েছে। এখন চাইলে অন্য AI Member নির্বাচন করে তার কাছে আগের আলোচনা পাঠাতে পারো।`)
   }
 
   const exportRoom = () => {
@@ -517,7 +531,7 @@ function GroupChat({ userId, projectId, projectName, memories, canClear, onToast
       </section>
       <aside className="team-control-panel">
         <div className="panel-heading"><b>Team Manager</b><span className="status-pill"><span/> Workflow only</span></div>
-        <div className="manager-card"><div className="manager-orb"><Bot size={24}/></div><b>Sayed AI Manager</b><p>Manager lines are fixed workflow text, not a live model. This build does not call ChatGPT, Gemini, Claude or Perplexity. Copy the handoff, paste it on that AI's own site, then paste the reply back here.</p></div>
+        <div className="manager-card"><div className="manager-orb"><Bot size={24}/></div><b>Sayvonex Manager</b><p>Manager lines are fixed workflow text, not a live model. This build does not call ChatGPT, Gemini, Claude or Perplexity. Copy the handoff, paste it on that AI's own site, then paste the reply back here.</p></div>
         <label className="team-field-label">NEXT AI MEMBER</label>
         <select className="team-select" value={agentId} onChange={e => setAgentId(e.target.value as AgentId)}>{agents.map(a => <option key={a.id} value={a.id}>{a.name} — {a.role}</option>)}</select>
         <button className="secondary-button full-button" onClick={() => void navigator.clipboard.writeText(contextFor()).then(() => onToast(`${agent(agentId).name} handoff prompt copied`))}><Copy size={14}/> Copy conversation to {agent(agentId).name}</button>

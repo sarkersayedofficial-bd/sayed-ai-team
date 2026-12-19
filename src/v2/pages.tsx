@@ -22,6 +22,17 @@ const PROVIDERS = [
   { id: 'fireworks', name: 'Fireworks AI', tier: 'Pay as you go', key: 'https://fireworks.ai/account/api-keys', billing: 'https://fireworks.ai/account/usage', logo: 'https://cdn.simpleicons.org/fireworks' },
   { id: 'cerebras', name: 'Cerebras', tier: 'Free / Paid', key: 'https://cloud.cerebras.ai/', billing: 'https://cloud.cerebras.ai/', logo: 'https://cdn.simpleicons.org/cerebras' },
   { id: 'sambanova', name: 'SambaNova', tier: 'Free / Paid', key: 'https://cloud.sambanova.ai/', billing: 'https://cloud.sambanova.ai/', logo: 'https://cdn.simpleicons.org/sambanova' },
+  { id: 'huggingface', name: 'Hugging Face', tier: 'Free / Paid', key: 'https://huggingface.co/settings/tokens', billing: 'https://huggingface.co/settings/billing', logo: 'https://cdn.simpleicons.org/huggingface' },
+  { id: 'nvidia', name: 'NVIDIA NIM', tier: 'Free / Paid', key: 'https://build.nvidia.com/settings/api-keys', billing: 'https://build.nvidia.com/', logo: 'https://cdn.simpleicons.org/nvidia' },
+  { id: 'ghmodels', name: 'GitHub Models', tier: 'Free / Paid', key: 'https://github.com/settings/tokens', billing: 'https://github.com/settings/billing', logo: 'https://cdn.simpleicons.org/github' },
+  { id: 'cohere', name: 'Cohere', tier: 'Free / Paid', key: 'https://dashboard.cohere.com/api-keys', billing: 'https://dashboard.cohere.com/billing', logo: 'https://cdn.simpleicons.org/cohere' },
+  { id: 'moonshot', name: 'Moonshot (Kimi)', tier: 'Paid', key: 'https://platform.moonshot.ai/console/api-keys', billing: 'https://platform.moonshot.ai/console/pay', logo: 'https://cdn.simpleicons.org/moonshotai' },
+  { id: 'zai', name: 'Z.ai (GLM)', tier: 'Free / Paid', key: 'https://z.ai/manage-apikey/apikey-list', billing: 'https://z.ai/manage-apikey/billing' },
+  { id: 'qwen', name: 'Alibaba Qwen', tier: 'Free / Paid', key: 'https://bailian.console.alibabacloud.com/?apiKey=1', billing: 'https://billing-cost.console.alibabacloud.com/', logo: 'https://cdn.simpleicons.org/alibabacloud' },
+  { id: 'hyperbolic', name: 'Hyperbolic', tier: 'Pay as you go', key: 'https://app.hyperbolic.xyz/settings', billing: 'https://app.hyperbolic.xyz/billing' },
+  { id: 'novita', name: 'Novita AI', tier: 'Pay as you go', key: 'https://novita.ai/settings/key-management', billing: 'https://novita.ai/billing' },
+  { id: 'siliconflow', name: 'SiliconFlow', tier: 'Free / Paid', key: 'https://cloud.siliconflow.com/account/ak', billing: 'https://cloud.siliconflow.com/expensebill' },
+  { id: 'ai21', name: 'AI21 Labs', tier: 'Free trial / Paid', key: 'https://studio.ai21.com/account/api-key', billing: 'https://studio.ai21.com/account/usage' },
   { id: 'deepinfra', name: 'DeepInfra', tier: 'Pay as you go', key: 'https://deepinfra.com/dash/api_keys', billing: 'https://deepinfra.com/dash', logo: 'https://cdn.simpleicons.org/deepinfra' },
 ]
 const agentOf = (c: Connection) => c.provider_id === 'openai' ? 'chatgpt' : c.provider_id === 'anthropic' ? 'claude' : c.extra?.mention ?? c.provider_id

@@ -18,7 +18,13 @@ export function useTheme() {
   useEffect(() => {
     applyTheme(theme)
     try { localStorage.setItem(KEY, theme) } catch { /* private mode: the choice just lasts for this visit */ }
+    window.dispatchEvent(new Event('sv-theme'))
   }, [theme])
+  useEffect(() => { // several screens (login, app) each own a copy of this state; keep them in step
+    const sync = () => setTheme(readTheme())
+    window.addEventListener('sv-theme', sync)
+    return () => window.removeEventListener('sv-theme', sync)
+  }, [])
   return { theme, toggle: () => setTheme(t => t === 'dark' ? 'light' : 'dark') }
 }
 

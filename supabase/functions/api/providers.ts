@@ -15,6 +15,17 @@ export const PRESETS: Record<string, { base: string; mention: string }> = {
   cerebras: { base: 'https://api.cerebras.ai/v1', mention: 'cerebras' },
   sambanova: { base: 'https://api.sambanova.ai/v1', mention: 'sambanova' },
   deepinfra: { base: 'https://api.deepinfra.com/v1/openai', mention: 'deepinfra' },
+  huggingface: { base: 'https://router.huggingface.co/v1', mention: 'huggingface' },
+  nvidia: { base: 'https://integrate.api.nvidia.com/v1', mention: 'nvidia' },
+  ghmodels: { base: 'https://models.github.ai/inference', mention: 'ghmodels' },
+  cohere: { base: 'https://api.cohere.ai/compatibility/v1', mention: 'cohere' },
+  moonshot: { base: 'https://api.moonshot.ai/v1', mention: 'kimi' },
+  zai: { base: 'https://api.z.ai/api/paas/v4', mention: 'glm' },
+  qwen: { base: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', mention: 'qwen' },
+  hyperbolic: { base: 'https://api.hyperbolic.xyz/v1', mention: 'hyperbolic' },
+  novita: { base: 'https://api.novita.ai/v3/openai', mention: 'novita' },
+  siliconflow: { base: 'https://api.siliconflow.com/v1', mention: 'siliconflow' },
+  ai21: { base: 'https://api.ai21.com/studio/v1', mention: 'ai21' },
 }
 
 /** Verified vendor metadata. Dashboard links are the vendors' own consoles; nothing here is a measured value. */
@@ -32,6 +43,17 @@ export const PROVIDER_INFO: Record<string, { name: string; dashboard: string; ca
   fireworks: { name: 'Fireworks AI', dashboard: 'https://fireworks.ai/account/api-keys', capabilities: ['chat', 'tools'], free_tier: false },
   cerebras: { name: 'Cerebras', dashboard: 'https://cloud.cerebras.ai', capabilities: ['chat'], free_tier: true },
   sambanova: { name: 'SambaNova', dashboard: 'https://cloud.sambanova.ai/apis', capabilities: ['chat'], free_tier: true },
+  huggingface: { name: 'Hugging Face', dashboard: 'https://huggingface.co/settings/tokens', capabilities: ['chat', 'tools'], free_tier: true },
+  nvidia: { name: 'NVIDIA NIM', dashboard: 'https://build.nvidia.com/settings/api-keys', capabilities: ['chat', 'tools'], free_tier: true },
+  ghmodels: { name: 'GitHub Models', dashboard: 'https://github.com/settings/tokens', capabilities: ['chat', 'tools'], free_tier: true },
+  cohere: { name: 'Cohere', dashboard: 'https://dashboard.cohere.com/api-keys', capabilities: ['chat', 'tools'], free_tier: true },
+  moonshot: { name: 'Moonshot (Kimi)', dashboard: 'https://platform.moonshot.ai/console/api-keys', capabilities: ['chat', 'tools'], free_tier: false },
+  zai: { name: 'Z.ai (GLM)', dashboard: 'https://z.ai/manage-apikey/apikey-list', capabilities: ['chat', 'tools'], free_tier: true },
+  qwen: { name: 'Alibaba Qwen', dashboard: 'https://bailian.console.alibabacloud.com/?apiKey=1', capabilities: ['chat', 'tools'], free_tier: true },
+  hyperbolic: { name: 'Hyperbolic', dashboard: 'https://app.hyperbolic.xyz/settings', capabilities: ['chat', 'tools'], free_tier: false },
+  novita: { name: 'Novita AI', dashboard: 'https://novita.ai/settings/key-management', capabilities: ['chat', 'tools'], free_tier: false },
+  siliconflow: { name: 'SiliconFlow', dashboard: 'https://cloud.siliconflow.com/account/ak', capabilities: ['chat', 'tools'], free_tier: true },
+  ai21: { name: 'AI21 Labs', dashboard: 'https://studio.ai21.com/account/api-key', capabilities: ['chat', 'tools'], free_tier: false },
   deepinfra: { name: 'DeepInfra', dashboard: 'https://deepinfra.com/dash/api_keys', capabilities: ['chat', 'tools'], free_tier: false },
 }
 
@@ -99,9 +121,9 @@ async function geminiNativeModels(key: string, firstStatus: number, firstMessage
   return ids
 }
 
-const NOT_CHAT = /embed|whisper|tts|image|audio|guard|moderat|imagen|veo|dall|rerank|realtime|transcri|aqa|babbage|davinci|live|computer|robotics|orpheus|nano-?banana|hydrogen|lyria|learnlm|deep-research|safeguard|-vl-?ocr|ocr|search-preview|diffusion|flux|sdxl|stable-|video|music|speech|translate/i
+const NOT_CHAT = /embed|whisper|tts|image|audio|guard|moderat|imagen|veo|dall|rerank|realtime|transcri|aqa|babbage|davinci|live|computer|robotics|orpheus|nano-?banana|hydrogen|lyria|learnlm|deep-research|safeguard|-vl-?ocr|ocr|search-preview|diffusion|flux|sdxl|stable-|video|music|speech|translate|voxtral|omni|reward|classif|nemoguard|-pii|fim|ocr-/i
 /** Hosts that resell many vendors' models. In Auto mode a vendor's own API is tried before these. */
-const AGGREGATORS = new Set(['openrouter', 'together', 'fireworks', 'deepinfra'])
+const AGGREGATORS = new Set(['openrouter', 'together', 'fireworks', 'deepinfra', 'huggingface', 'nvidia', 'ghmodels', 'novita', 'hyperbolic', 'siliconflow'])
 const VISION = /gemini|gpt-4o|gpt-4\.1|gpt-5|claude|llama-?4|vision|pixtral|qwen.*vl|maverick|scout|grok-(4|vision)/i
 
 /** Higher is better. A name-based estimate: vendors do not publish a comparable quality score through their APIs. */
@@ -185,6 +207,12 @@ const NOT_AVAILABLE = /not found|does not exist|decommission|unsupported|no long
  * Order: the AI the user addressed (if any) → paid keys by quality → free keys by quality.
  * If a model is busy, rate limited or fails, the next best one answers, so the user gets a reply whenever any AI works.
  */
+async function markBad(owner: string, c: Conn, model: string, ms: number) {
+  const bad = { ...((c.extra as { bad?: Record<string, number> }).bad ?? {}), [model]: Date.now() + ms }
+  ;(c.extra as Record<string, unknown>).bad = bad
+  await db.from('ai_connections').update({ extra: c.extra }).eq('user_id', owner).eq('provider_id', c.provider_id).then(() => undefined, () => undefined)
+}
+
 export async function ask(owner: string, agent: string, messages: Msg[], opts: { light?: boolean; tools?: Tool[]; all?: Conn[]; vision?: boolean } = {}) {
   const all = (opts.all ?? await connections(owner)).filter(c => c.extra.type !== 'mcp')
   if (!all.length) throw new Fail('Connect at least one AI provider in the AI Store first.', 400, 'no_provider')
@@ -202,21 +230,20 @@ export async function ask(owner: string, agent: string, messages: Msg[], opts: {
   const deadline = now + 100_000
   let last = '', tried = 0
   for (const x of order) {
-    if (Date.now() > deadline || tried >= 10) break
+    if (Date.now() > deadline || tried >= 16) break
     tried++
     try {
       const text = await complete(owner, agent, x.c, x.model, messages, opts.tools ?? [])
       if (text.trim()) return { text, model: x.model, provider: x.c.provider_id, tried }
       last = `${x.model}: empty reply`
+      cooldown.set(`${x.c.provider_id}|${x.model}`, Date.now() + 600_000)
+      await markBad(owner, x.c, x.model, 6 * 3_600_000) // a model that answers with nothing is not usable for chat
     } catch (e) {
       last = (e as Error).message
       const gone = NOT_AVAILABLE.test(last)
       cooldown.set(`${x.c.provider_id}|${x.model}`, Date.now() + (gone ? 600_000 : 60_000))
-      if (/not found|does not exist|decommission|no longer|deprecated|not supported|unsupported|no endpoints|invalid model|model_not_found|not a valid model/i.test(last)) { // remember for a day, so the model also disappears from the dropdown
-        const bad = { ...((x.c.extra as { bad?: Record<string, number> }).bad ?? {}), [x.model]: Date.now() + 86_400_000 }
-        ;(x.c.extra as Record<string, unknown>).bad = bad
-        await db.from('ai_connections').update({ extra: x.c.extra }).eq('user_id', owner).eq('provider_id', x.c.provider_id).then(() => undefined, () => undefined)
-      }
+      // Permanently broken for chat (removed, unsupported, or the API rejects the request shape): hide it for a day, so it also leaves the dropdown.
+      if (/not found|does not exist|decommission|no longer|deprecated|not supported|unsupported|no endpoints|invalid model|model_not_found|not a valid model|: 400\b|: 404\b|: 422\b|provider returned error/i.test(last)) await markBad(owner, x.c, x.model, 86_400_000)
     }
   }
   throw new Fail(`Every connected AI is busy or unavailable right now (${tried} tried). Last error: ${last.slice(0, 200)}`, 503, 'all_busy')

@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react'
-import { Download, FileText, MoreVertical, Mic, Paperclip, Send, Trash2, Plus, MessageSquare, Sparkles, X } from 'lucide-react'
+import { Check, Download, FileText, MoreVertical, Mic, Paperclip, Send, ShieldAlert, Trash2, Plus, MessageSquare, Sparkles, X } from 'lucide-react'
 import { supabase } from '../supabase'
 import { Markdown } from './Markdown'
 import { api, download, Logo, upload, useRows, when } from './lib'
@@ -29,6 +29,9 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
   useEffect(() => { void (async () => { try { const { data } = await supabase!.auth.getUser(); const p = await api<{ photo_url: string | null }>('profile_get'); setMe({ id: data.user?.id ?? '', photo: p.photo_url }) } catch { /* initials are used instead */ } })() }, [])
   const ta = useRef<HTMLTextAreaElement>(null)
   const [busy, setBusy] = useState(false)
+  type Appr = { id: string; kind: string; requested_by: string; provider: string; tool: string | null; action: string; resource: string | null; reason: string | null; risk: string; payload: { message?: string; repo?: string } | null }
+  const [approvals, setApprovals] = useState<Appr[]>([])
+  const [deciding, setDeciding] = useState<string | null>(null)
   const [listening, setListening] = useState(false)
   const [newName, setNewName] = useState('')
   const end = useRef<HTMLDivElement>(null)
@@ -36,6 +39,29 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
   const conv = fresh ? undefined : convs.rows.find(c => c.id === current) ?? convs.rows[0]
   const chosen = agent || 'auto'
   const fail = (e: unknown) => onToast((e as Error).message)
+
+  // Pending approvals for this conversation show up as a card in the chat, so the owner never has to hunt for the Approve button.
+  const loadApprovals = async (id: string) => {
+    const { data } = await supabase!.from('approvals').select('id,kind,requested_by,provider,tool,action,resource,reason,risk,payload').eq('user_id', owner).eq('conversation_id', id).eq('status', 'pending').order('created_at')
+    setApprovals((data ?? []) as Appr[])
+  }
+  useEffect(() => {
+    setApprovals([])
+    if (!conv?.id) return
+    void loadApprovals(conv.id)
+    const t = setInterval(() => void loadApprovals(conv.id), 8000)
+    return () => clearInterval(t)
+  }, [conv?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (conv?.id) void loadApprovals(conv.id) }, [messages.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const decideApproval = async (id: string, approve: boolean) => {
+    setDeciding(id)
+    try {
+      const r = await api<{ message?: string }>(approve ? 'approve' : 'reject', { id })
+      setApprovals(a => a.filter(x => x.id !== id))
+      onToast(approve ? (r.message ?? 'Approved. The action was logged.') : 'Request declined. The action was logged.')
+    } catch (e) { fail(e) }
+    setDeciding(null)
+  }
 
   const loadMessages = async (id: string) => {
     const { data, error } = await supabase!.from('ai_chat_messages')
@@ -329,6 +355,10 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
               </div>
 
               <div className="chat2-toolbar-controls">
+                {agents.rows.length > 0 && <div className="chat2-facepile" title={`${agents.rows.length} AI connected`}>
+                  {agents.rows.slice(0, 5).map(a => <span key={a.id} title={a.id}><Logo id={a.provider} size={16}/></span>)}
+                  <small>{agents.rows.length} AI active</small>
+                </div>}
                 {isTeam &&
                   <select
                     value={conv.status}
@@ -394,6 +424,7 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
                   <div className="chat2-message-content">
                     <div className="chat2-message-meta">
                       <b>{m.sender_name}</b>
+                      {m.sender_type === 'agent' && m.attachments?.model && <span className="chat2-model-chip">{m.attachments.model}</span>}
                       <time>{when(m.created_at)}</time>
                     </div>
                     <div className="chat2-message-body">
@@ -411,6 +442,24 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
                     </div>
                   </div>
                 </article>
+              )}
+
+              {approvals.map(a =>
+                <div key={a.id} className="chat2-approval" role="alertdialog" aria-label="Approval required">
+                  <span className="chat2-approval-icon"><ShieldAlert size={18}/></span>
+                  <div className="chat2-approval-body">
+                    <b>Approval required</b>
+                    <p><strong>{a.requested_by}</strong> {a.reason ? `wants to: ${a.reason}` : `asks permission to ${a.action} with ${a.provider}`}</p>
+                    <small>{a.provider}{a.tool ? ` · ${a.tool}` : ''} · {a.action}{a.resource ? ` · ${a.resource}` : ''} · {a.risk} risk</small>
+                    {isModerator
+                      ? <small>Only the owner can approve this.</small>
+                      : <div className="chat2-approval-actions">
+                          <button className="chat2-approve" disabled={deciding === a.id} onClick={() => void decideApproval(a.id, true)}><Check size={15}/> Approve</button>
+                          <button className="chat2-decline" disabled={deciding === a.id} onClick={() => void decideApproval(a.id, false)}>Decline</button>
+                          <span>Action will be logged</span>
+                        </div>}
+                  </div>
+                </div>
               )}
 
               {busy &&
