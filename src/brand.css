@@ -77,6 +77,7 @@ html[data-theme=light] .menubar { background: rgba(243, 245, 250, .9); }
   html[data-theme=light] .chat2 .chat2-history.open { background: #f3f5fa !important; }
   .chat2 .chat2-history.open .chat2-history-list { flex: 1; overflow-y: auto; min-height: 0; max-height: none !important; }
   .chat2 .chat2-history.open .chat2-history-footer { display: none; }
+  .chat2 .chat2-history.open .chat2-history-head { padding-right: 46px; }
   .chat2-sheet-close { display: grid; position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; place-items: center; border: 0; border-radius: 50%; background: rgba(145, 156, 190, .18); color: inherit; z-index: 2; }
   .chat2-sheet-backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(5, 8, 16, .6); }
   .chat2-dots { opacity: 1 !important; }
