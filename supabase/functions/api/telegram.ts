@@ -151,14 +151,27 @@ export async function webhook(secret: string, update: any) { // deno-lint-ignore
     const isGroup = msg.chat.type !== 'private'
     if (isGroup && !(command && names.includes(command))) return
 
-    // Which conversation? The active project's chat if one is selected, otherwise a chat for this Telegram chat.
-    let conv = s.telegram_active_conv ? must(await db.from('conversations').select('id,status').eq('id', s.telegram_active_conv).eq('user_id', owner).maybeSingle()) : null
-    if (!conv) {
-      const title = `Telegram ${msg.chat.title ?? msg.from.first_name ?? chat}`.slice(0, 100)
-      conv = must(await db.from('conversations').select('id,status').eq('user_id', owner).eq('kind', 'team').eq('title', title).limit(1).maybeSingle())
-      conv ??= must(await db.from('conversations').insert({ user_id: owner, kind: 'team', title, created_by: owner }).select('id,status').single())
+    // Which conversation?  #abcde (or a reply to a bot message that shows #abcde) reopens that chat.
+    // An active project keeps its own chat. Otherwise every message starts a NEW chat with its own short ID.
+    if (/^@(close|leave|exit)\s+project/i.test(text)) {
+      must(await db.from('server_secrets').update({ telegram_active_conv: null }).eq('user_id', owner))
+      return void await say(tok, chat, 'Left the project. New messages now start new chats again.')
     }
-    if (conv!.status === 'paused' && !/^@\/?(resume|continue|open|switch|new|create|pause|puse|stop)?\s*projects?\b/i.test(text)) {
+    const wanted = text.match(/^(?:#|@chat\s+#?)([a-f0-9]{5})\b\s*/i) ?? String(msg.reply_to_message?.text ?? '').match(/#([a-f0-9]{5})\b/)
+    let conv = null as { id: string; status: string; short_id: string } | null
+    if (wanted) {
+      conv = must(await db.from('conversations').select('id,status,short_id').eq('user_id', owner).eq('short_id', wanted[1].toLowerCase()).maybeSingle())
+      if (!conv) return void await say(tok, chat, `I could not find chat #${wanted[1]}.`)
+      if (text.startsWith(wanted[0])) text = text.slice(wanted[0].length)
+    }
+    const isCommand = /^@(new|create|pause|puse|stop|resume|continue|open|switch)?\s*projects?\b/i.test(text) || /^@(new|create|pause|puse|stop|resume|continue|open|switch)\s+project/i.test(text)
+    if (!conv && s.telegram_active_conv && !isCommand) conv = must(await db.from('conversations').select('id,status,short_id').eq('id', s.telegram_active_conv).eq('user_id', owner).maybeSingle())
+    if (!conv && isCommand) {
+      conv = must(await db.from('conversations').select('id,status,short_id').eq('user_id', owner).eq('kind', 'team').eq('title', 'Telegram commands').limit(1).maybeSingle())
+      conv ??= must(await db.from('conversations').insert({ user_id: owner, kind: 'team', title: 'Telegram commands', created_by: owner }).select('id,status,short_id').single())
+    }
+    conv ??= must(await db.from('conversations').insert({ user_id: owner, kind: 'team', title: (text.replace(/\s+/g, ' ').trim().slice(0, 48) || 'Telegram chat'), created_by: owner }).select('id,status,short_id').single())
+    if (conv!.status === 'paused' && !isCommand) {
       return void await say(tok, chat, '⏸ This project is paused. Send @resume project <name> to continue, or @new project <name> to start another.')
     }
 
@@ -170,10 +183,10 @@ export async function webhook(secret: string, update: any) { // deno-lint-ignore
     const preferred = settings?.default_agent && names.includes(settings.default_agent) ? settings.default_agent : 'auto'
     await tg(tok, 'sendChatAction', { chat_id: chat, action: 'typing' }).catch(() => {})
     const replies = await runChat(owner, conv!.id, { text: text.replace(/^(\/[\w-]+)@\w+/, '$1'), fileIds, sender: msg.from.first_name ?? 'Telegram', trusted: msg.from.id === Number(s.telegram_admin), source: 'telegram', requestId: `tg:${update.update_id}`, agent: preferred })
-    for (const r of replies) {
+    for (const [i, r] of replies.entries()) {
       const who = r as { agent: string; text: string; convId?: string; files?: { name: string; path: string }[] }
       if (who.convId) must(await db.from('server_secrets').update({ telegram_active_conv: who.convId }).eq('user_id', owner))
-      await say(tok, chat, who.agent === 'System' ? who.text : `*${who.agent}*\n${who.text.replace(/```file:[^\n]*\n[\s\S]*?```/g, '(file attached below)')}`)
+      await say(tok, chat, (who.agent === 'System' ? who.text : `*${who.agent}*\n${who.text.replace(/```file:[^\n]*\n[\s\S]*?```/g, '(file attached below)')}`) + (i === replies.length - 1 && who.agent !== 'System' ? `\n\n💬 Chat #${conv!.short_id}` : ''))
       for (const f of who.files ?? []) {
         const { data } = await db.storage.from('library').download(f.path)
         if (data) await sendFile(tok, chat, f.name, new Uint8Array(await data.arrayBuffer())).catch(() => {})

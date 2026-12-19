@@ -31,7 +31,8 @@ export function Logo({ id, src, size = 22 }: { id: string; src?: string; size?: 
   const style = { width: size, height: size, display: 'inline-block', flexShrink: 0 }
   if (LOGOS[key]) return <span style={style} title={id} dangerouslySetInnerHTML={{ __html: LOGOS[key] }}/>
   if (url && !broken) return <img style={style} src={url} alt={id} onError={() => setBroken(true)}/>
-  return <span style={style} className="logo-text">{id.slice(0, 2).toUpperCase()}</span>
+  const hue = [...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7)
+  return <span style={{ ...style, display: 'inline-grid', placeItems: 'center', borderRadius: Math.max(6, size / 4), background: `hsl(${hue} 55% 42%)`, color: '#fff', fontWeight: 800, fontSize: Math.round(size * 0.42), letterSpacing: '-.02em' }} className="logo-text" title={id}>{id.slice(0, 2).replace(/^./, ch => ch.toUpperCase())}</span>
 }
 
 export const when = (v: string) => new Date(v).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })

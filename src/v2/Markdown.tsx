@@ -31,6 +31,12 @@ export function Markdown({ text }: { text: string }) {
       while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++])
       i++
       nodes.push(<pre key={k}><code>{code.join('\n')}</code></pre>)
+    } else if (/^>\s?/.test(line)) {
+      const q: string[] = []
+      while (i < lines.length && /^>\s?/.test(lines[i])) q.push(lines[i++].replace(/^>\s?/, ''))
+      nodes.push(<blockquote key={k}>{q.map((t, j) => <Fragment key={j}>{j > 0 && <br/>}{inline(t, `${k}-${j}`)}</Fragment>)}</blockquote>)
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      nodes.push(<hr key={k}/>); i++
     } else if (/^#{1,6}\s/.test(line)) {
       nodes.push(<p key={k}><strong>{inline(line.replace(/^#{1,6}\s+/, ''), k)}</strong></p>); i++
     } else if (/^\s*[-*]\s+/.test(line)) {
@@ -50,7 +56,7 @@ export function Markdown({ text }: { text: string }) {
       nodes.push(<div className="md-table" key={k}><table><thead><tr>{rows[0]?.map((c, j) => <th key={j}>{inline(c, `${k}h${j}`)}</th>)}</tr></thead><tbody>{rows.slice(1).map((r, a) => <tr key={a}>{r.map((c, j) => <td key={j}>{inline(c, `${k}${a}${j}`)}</td>)}</tr>)}</tbody></table></div>)
     } else if (!line.trim()) { i++ } else {
       const para: string[] = []
-      while (i < lines.length && lines[i].trim() && !/^(```|#{1,6}\s|\s*[-*]\s+|\s*\d+[.)]\s+|\|.+\|)/.test(lines[i])) para.push(lines[i++])
+      while (i < lines.length && lines[i].trim() && !/^(```|>\s?|#{1,6}\s|\s*[-*]\s+|\s*\d+[.)]\s+|\|.+\|)/.test(lines[i])) para.push(lines[i++])
       nodes.push(<p key={k}>{para.map((t, j) => <Fragment key={j}>{j > 0 && <br/>}{inline(t, `${k}-${j}`)}</Fragment>)}</p>)
     }
   }

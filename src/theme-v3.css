@@ -6100,17 +6100,15 @@ select {
   position: absolute; left: 0; top: 0; width: 46px; height: 46px; z-index: 3; pointer-events: auto;
   offset-path: path('M 318 165 A 153 78 0 1 1 12 165 A 153 78 0 1 1 318 165 Z');
   offset-anchor: 50% 50%; offset-rotate: 0deg;
-  animation: atom-run var(--turn) linear infinite;
-  animation-delay: calc(var(--turn) * -1 * var(--slot) / var(--on-orbit));
+  animation: atom-run var(--dur, 26s) linear infinite;
+  animation-direction: var(--dir, normal);
+  animation-delay: var(--delay, 0s);
 }
-.atom-plane-b .atom-agent { animation-direction: reverse; animation-duration: 32s; animation-delay: calc(32s * -1 * var(--slot) / var(--on-orbit)); }
 .atom-agent-face {
   width: 100%; height: 100%; display: grid; place-items: center; border-radius: 14px;
   border: 1px solid rgba(174, 169, 255, .4); background: rgba(26, 34, 57, .96); box-shadow: 0 8px 26px rgba(0, 0, 0, .35);
   transform: rotate(calc(var(--tilt) * -1));   /* keep logos upright while the plane is tilted */
 }
-.atom-plane-a .atom-agent-face { transform: rotate(28deg); }
-.atom-plane-b .atom-agent-face { transform: rotate(-34deg); }
 @keyframes atom-run { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 @media (max-width: 760px) { .atom { transform: scale(.82); } }
 @media (prefers-reduced-motion: reduce) { .atom-agent, .atom-core { animation-play-state: paused; } }
@@ -6156,3 +6154,42 @@ select {
 .md table { border-collapse: collapse; font-size: .9em }
 .md th, .md td { border: 1px solid rgba(127,127,127,.35); padding: 4px 9px; text-align: left }
 .md a { color: inherit; text-decoration: underline }
+
+/* ---------- Navigation lives in a menu (drawer) so pages get the full width ---------- */
+.app-shell .sidebar { position: fixed !important; inset: 0 auto 0 0 !important; width: min(280px, 86vw) !important; height: 100vh !important; display: flex !important; flex-direction: column; overflow-y: auto; transform: translateX(-105%); transition: transform .22s ease; z-index: 60; box-shadow: none; }
+.app-shell.menu-open .sidebar { transform: none; box-shadow: 18px 0 60px rgba(0, 0, 0, .5); }
+.app-shell .sidebar .nav-list { display: grid !important; overflow: visible !important; }
+.app-shell .sidebar .workspace-label, .app-shell .sidebar .project-switch, .app-shell .sidebar .sidebar-bottom { display: flex !important; }
+.app-shell .sidebar .workspace-label { display: block !important; }
+.app-shell .main { margin-left: 0 !important; }
+.menu-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(5, 8, 16, .55); backdrop-filter: blur(3px); }
+.menu-toggle { display: grid !important; margin-right: 10px; flex-shrink: 0; border-color: rgba(145, 156, 190, .25); }
+.topbar { gap: 8px; }
+.topbar .crumb { margin-right: auto; }
+
+/* ---------- Bigger chat, composer that grows with the text ---------- */
+.chat2 { min-height: calc(100vh - 150px); }
+.chat2-main { min-height: calc(100vh - 150px); }
+.chat2-messages { min-height: 420px; }
+.chat2-composer textarea { min-height: 44px; max-height: 220px; overflow-y: auto; resize: none; line-height: 1.5; }
+.chat2-pending-files { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 14px 0; }
+.chat2-pending-file { position: relative; display: inline-flex; align-items: center; gap: 9px; max-width: 240px; padding: 7px 28px 7px 9px; border: 1px solid rgba(145, 156, 190, .25); border-radius: 12px; background: rgba(26, 34, 57, .8); }
+.chat2-pending-file.is-image { padding: 5px 28px 5px 5px; }
+.chat2-pending-file img { width: 54px; height: 54px; object-fit: cover; border-radius: 9px; }
+.chat2-pending-meta { display: grid; min-width: 0; }
+.chat2-pending-meta b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat2-pending-meta small { font-size: 10px; opacity: .65; }
+.chat2-pending-file > button { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .4); color: #fff; padding: 0; }
+
+/* ---------- Chat history 3-dot menu ---------- */
+.chat2-history-row { position: relative; display: flex; align-items: center; }
+.chat2-history-row .chat2-history-item { flex: 1; min-width: 0; padding-right: 34px; }
+.chat2-dots { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: inherit; opacity: .55; }
+.chat2-history-row:hover .chat2-dots, .chat2-dots:focus-visible { opacity: 1; background: rgba(145, 156, 190, .14); }
+.chat2-menu { position: absolute; right: 6px; top: 100%; z-index: 20; min-width: 150px; padding: 5px; border: 1px solid rgba(145, 156, 190, .3); border-radius: 12px; background: #151c30; box-shadow: 0 14px 40px rgba(0, 0, 0, .5); }
+.chat2-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: #ff9aa5; font-size: 12px; text-align: left; }
+.chat2-menu button:hover { background: rgba(255, 90, 110, .12); }
+
+/* ---------- Markdown extras ---------- */
+.md blockquote { margin: .4em 0 .7em; padding: 6px 12px; border-left: 3px solid rgba(163, 153, 255, .7); background: rgba(127, 127, 127, .1); border-radius: 0 8px 8px 0; }
+.md hr { border: 0; border-top: 1px solid rgba(127, 127, 127, .35); margin: .8em 0; }

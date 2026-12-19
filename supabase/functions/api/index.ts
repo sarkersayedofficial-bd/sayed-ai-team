@@ -1,6 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { audit, db, encryptionVersion, Fail, hasAppKey, must, needsRotation, open, rateLimit, redact, safeUrlChecked, seal, SITE, URL_, VERSION } from './base.ts'
-import { connections, headers, listModels, mentionOf, modelCatalog, planOf, PRESETS, PROVIDER_INFO } from './providers.ts'
+import { baseOf, connections, headers, listModels, mentionOf, modelCatalog, planOf, PRESETS, PROVIDER_INFO } from './providers.ts'
 import { githubRepo, githubStatus, gh, repoName, token } from './github.ts'
 import { cancelTask, mcp, post, runChat, summarize } from './agent.ts'
 import { decide } from './push.ts'
@@ -283,6 +283,34 @@ Deno.serve(async req => {
         await db.from('integration_status').delete().eq('user_id', owner).eq('provider', p)
         await audit(owner, actor, 'provider.disconnected', { category: 'security', target: ['ai_connections', p] })
         return reply({ ok: true })
+      }
+      case 'limits_live': {
+        ownerOnly()
+        await rateLimit(`limits:${user.id}`, 6, 60, 'limit checks')
+        const conns = (await connections(owner)).filter(c => c.extra.type !== 'mcp')
+        const probe = async (c: typeof conns[number]) => {
+          const out: Record<string, unknown> = { provider: c.provider_id }
+          try {
+            const key = await open(c.enc_key)
+            const model = c.model ?? modelCatalog(c).sort((a, b) => a.quality - b.quality)[0]?.id
+            if (c.provider_id === 'openrouter') {
+              const r = await fetch(`${PRESETS.openrouter.base}/key`, { headers: headers('openrouter', key), redirect: 'manual' })
+              if (r.ok) out.account = (await r.json()).data
+            } else if (c.provider_id === 'deepseek') {
+              const r = await fetch('https://api.deepseek.com/user/balance', { headers: headers('deepseek', key), redirect: 'manual' })
+              if (r.ok) out.account = await r.json()
+            }
+            if (model) {
+              const anth = c.provider_id === 'anthropic'
+              const r = await fetch(`${baseOf(c)}${anth ? '/messages' : '/chat/completions'}`, { method: 'POST', headers: headers(c.provider_id, key), redirect: 'manual', signal: AbortSignal.timeout(20_000), body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }) })
+              out.http = r.status
+              out.headers = Object.fromEntries([...r.headers].filter(([k]) => /ratelimit|retry-after|x-.*(remaining|limit|reset)/i.test(k)))
+              await r.body?.cancel()
+            }
+          } catch (e) { out.error = (e as Error).message.slice(0, 120) }
+          return out
+        }
+        return reply({ providers: await Promise.all(conns.map(probe)) })
       }
       case 'credit': {
         ownerOnly()

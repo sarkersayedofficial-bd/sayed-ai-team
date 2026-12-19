@@ -8,7 +8,7 @@ import { ProfileCard, SecurityCard, StorageAdmin } from './v2/account'
 import { api } from './v2/lib'
 import { AgentMemory, Automations, GitHubPage, Home, Library, Limits, Store, useSettings, WorkspaceSettings } from './v2/pages'
 import {
-  Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Check, ChevronDown,
+  Activity, Menu, Archive, ArrowDownToLine, ArrowRight, Bot, Check, ChevronDown,
   CircleHelp, ClipboardCheck, Code2, Copy, Database, FileText, FolderKanban,
   Gauge, Github, LayoutDashboard, Puzzle, AlertTriangle, Lightbulb, MessageSquare, Plus, Search,
   Send, Settings, ShieldCheck, Sparkles, Trash2, Upload, WandSparkles, X, Users, Radio, PauseCircle, PlayCircle
@@ -131,6 +131,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
     api('gdrive_callback', { code, state }).then(() => setToast('Google Drive connected')).catch(e => setToast((e as Error).message))
   }, [])
   const [selectedTask, setSelectedTask] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -248,7 +249,8 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
     })
   }
 
-  return <div className="app-shell">
+  return <div className={`app-shell ${menuOpen ? 'menu-open' : ''}`}>
+    {menuOpen && <div className="menu-backdrop" onClick={() => setMenuOpen(false)}/>}
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Sparkles size={19}/></div><div><b>{workspace.settings.workspace_name}</b><small>CONTROL CENTER · V2.0</small></div></div>
       <div className="workspace-label">WORKSPACE</div>
@@ -259,7 +261,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
         </select><ChevronDown size={14}/>
       </div>
       <nav className="nav-list">
-        {navItems.map(([name, Icon]) => <button key={name} className={`nav-item ${page === name ? 'active' : ''}`} onClick={() => setPage(name)}><Icon size={17}/><span>{name}</span>{name === 'AI Workspace' && projectTasks.length > 0 && <em>{projectTasks.length}</em>}</button>)}
+        {navItems.map(([name, Icon]) => <button key={name} className={`nav-item ${page === name ? 'active' : ''}`} onClick={() => { setPage(name); setMenuOpen(false) }}><Icon size={17}/><span>{name}</span>{name === 'AI Workspace' && projectTasks.length > 0 && <em>{projectTasks.length}</em>}</button>)}
       </nav>
       <div className="sidebar-bottom">
         <div className="safe-card"><div className="safe-icon"><ShieldCheck size={17}/></div><div><b>Owner approval required</b><small>No automatic GitHub writes or deploys.</small></div></div>
@@ -269,6 +271,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
 
     <main className="main">
       <header className="topbar">
+        <button className="icon-button menu-toggle" aria-label="Menu" title="Menu" onClick={() => setMenuOpen(o => !o)}><Menu size={19}/></button>
         <div className="crumb">Workspace <span>/</span> <b>{page}</b></div>
         <div className="top-actions"><div className={`save-state ${syncStatus.includes('failed') || syncStatus.includes('error') ? 'sync-error' : ''}`}><span/> {syncStatus}</div><button className="icon-button" title="Help" onClick={() => setToast('Your projects and work are saved to your Supabase cloud database. Export backups regularly.')}><CircleHelp size={18}/></button><span className="account-email">{email}</span><button className="secondary-button signout-button" onClick={onSignOut}>Sign out</button></div>
       </header>

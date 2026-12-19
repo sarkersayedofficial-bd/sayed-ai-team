@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react'
-import { Download, Mic, Paperclip, Send, Trash2, Plus, MessageSquare, Sparkles, X } from 'lucide-react'
+import { Download, FileText, MoreVertical, Mic, Paperclip, Send, Trash2, Plus, MessageSquare, Sparkles, X } from 'lucide-react'
 import { supabase } from '../supabase'
 import { Markdown } from './Markdown'
 import { api, download, Logo, upload, useRows, when } from './lib'
@@ -20,7 +20,10 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
   const [messages, setMessages] = useState<Message[]>([])
   const [text, setText] = useState('')
   const [agent, setAgent] = useState('')
-  const [pending, setPending] = useState<{ id: string; name: string }[]>([])
+  type Pending = { id: string; name: string; url?: string; mime?: string; size?: number }
+  const [pending, setPending] = useState<Pending[]>([])
+  const [menu, setMenu] = useState<string | null>(null)
+  const ta = useRef<HTMLTextAreaElement>(null)
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState(false)
   const [newName, setNewName] = useState('')
@@ -81,6 +84,8 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
     setNewName('')
   }
 
+  useEffect(() => { const el = ta.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 220)}px` }, [text, current])
+
   const send = async () => {
     if (!conv || busy || (!text.trim() && !pending.length)) return
 
@@ -113,7 +118,7 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
     try {
       for (const f of Array.from(files).slice(0, 5)) {
         const row = await upload(owner, f, conv.id)
-        setPending(p => [...p, row])
+        setPending(p => [...p, { ...row, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined, mime: f.type, size: f.size }])
       }
     } catch (e) {
       fail(e)
@@ -149,16 +154,17 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
     await api('note', { conversationId: conv.id, status }).catch(fail)
   }
 
-  const remove = async () => {
-    if (!conv || !confirm('Delete this conversation?')) return
+  const remove = async (id: string | undefined = conv?.id) => {
+    if (!id || !confirm('Delete this conversation? This cannot be undone.')) return
 
     const { error } = await supabase!.from('conversations')
       .delete()
-      .eq('id', conv.id)
+      .eq('id', id)
 
     if (error) return fail(error)
 
-    setCurrent(null)
+    if (conv?.id === id) setCurrent(null)
+    setMenu(null)
     await convs.load()
   }
 
@@ -201,24 +207,39 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
           }
 
           {convs.rows.map(c =>
-            <button
-              key={c.id}
-              className={`chat2-history-item ${conv?.id === c.id ? 'active' : ''}`}
-              onClick={() => {
-                setCurrent(c.id)
-                setFresh(false)
-                setAgent('')
-              }}
-            >
-              <MessageSquare size={15}/>
-              <span className="chat2-history-item-copy">
-                <b>{c.title}</b>
-                <small>
-                  {isTeam ? `${projectName(c.project_id)} · ` : ''}
-                  {when(c.updated_at)}
-                </small>
-              </span>
-            </button>
+            <div key={c.id} className={`chat2-history-row ${conv?.id === c.id ? 'active' : ''}`}>
+              <button
+                className={`chat2-history-item ${conv?.id === c.id ? 'active' : ''}`}
+                onClick={() => {
+                  setCurrent(c.id)
+                  setFresh(false)
+                  setAgent('')
+                  setMenu(null)
+                }}
+              >
+                <MessageSquare size={15}/>
+                <span className="chat2-history-item-copy">
+                  <b>{c.title}</b>
+                  <small>
+                    {isTeam ? `${projectName(c.project_id)} · ` : ''}
+                    {when(c.updated_at)}
+                    {(c as { short_id?: string }).short_id ? ` · #${(c as { short_id?: string }).short_id}` : ''}
+                  </small>
+                </span>
+              </button>
+              {!isModerator &&
+                <>
+                  <button className="chat2-dots" title="More" aria-label="Chat menu" onClick={() => setMenu(m => m === c.id ? null : c.id)}>
+                    <MoreVertical size={16}/>
+                  </button>
+                  {menu === c.id &&
+                    <div className="chat2-menu" role="menu">
+                      <button role="menuitem" onClick={() => void remove(c.id)}><Trash2 size={14}/> Delete chat</button>
+                    </div>
+                  }
+                </>
+              }
+            </div>
           )}
         </div>
 
@@ -391,9 +412,9 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
             {pending.length > 0 &&
               <div className="chat2-pending-files">
                 {pending.map(f =>
-                  <span className="chat2-pending-file" key={f.id}>
-                    <Paperclip size={12}/>
-                    {f.name}
+                  <span className={`chat2-pending-file ${f.url ? 'is-image' : ''}`} key={f.id}>
+                    {f.url ? <img src={f.url} alt={f.name}/> : <FileText size={22}/>}
+                    <span className="chat2-pending-meta"><b>{f.name}</b>{f.size ? <small>{f.size > 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.ceil(f.size / 1e3)} KB`}</small> : null}</span>
                     <button onClick={() => setPending(p => p.filter(x => x.id !== f.id))} title="Remove attachment">
                       <X size={12}/>
                     </button>
@@ -442,7 +463,8 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
               </div>
 
               <textarea
-                rows={2}
+                ref={ta}
+                rows={1}
                 value={text}
                 disabled={conv.status === 'paused'}
                 placeholder={conv.status === 'paused' ? 'This conversation is paused.' : 'Message your AI team…'}

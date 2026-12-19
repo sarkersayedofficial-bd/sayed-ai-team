@@ -1,6 +1,6 @@
 import { audit, db, Fail, must } from './base.ts'
-import { post } from './agent.ts'
-import { approvalCard } from './telegram.ts'
+import { post, runChat } from './agent.ts'
+import { approvalCard, notify } from './telegram.ts'
 
 /** An AI asks the human for permission. The request appears in the chat AND as a Telegram message with buttons. */
 export async function requestApproval(owner: string, a: { agent: string; conv?: { id: string; project_id: string | null } | null; kind: string; provider: string; tool?: string; action: string; resource?: string; reason: string; risk?: 'low' | 'medium' | 'high'; payload?: Record<string, unknown> }) {
@@ -27,7 +27,18 @@ export async function decideApproval(owner: string, id: string, approve: boolean
   await audit(owner, actor, approve ? 'approval.approved' : 'approval.rejected', { category: 'permission', target: ['approvals', id], details: { kind: a.kind, provider: a.provider, tool: a.tool } })
   if (a.conversation_id) {
     const conv = must(await db.from('conversations').select('id,project_id').eq('id', a.conversation_id).maybeSingle())
-    if (conv) await post(owner, conv, 'manager', 'System', approve ? `✅ Approved: ${a.requested_by} may use ${a.provider}${a.tool ? ` · ${a.tool}` : ''} (${a.action}). Ask again and it will work.` : `❌ Rejected: ${a.requested_by} cannot use ${a.provider}${a.tool ? ` · ${a.tool}` : ''}.`, null, null, { type: 'system' })
+    if (conv) await post(owner, conv, 'manager', 'System', approve ? `✅ Approved: ${a.requested_by} may use ${a.provider}${a.tool ? ` · ${a.tool}` : ''} (${a.action}). Continuing the task now…` : `❌ Rejected: ${a.requested_by} cannot use ${a.provider}${a.tool ? ` · ${a.tool}` : ''}.`, null, null, { type: 'system' })
   }
-  return approve ? 'Approved.' : 'Rejected.'
+  // Approved: the system itself restarts the AI on the original request. The human never has to ask again.
+  if (approve && a.kind === 'tool_permission' && a.conversation_id) {
+    const convId = a.conversation_id as string
+    const last = must(await db.from('ai_chat_messages').select('content').eq('conversation_id', convId).eq('sender_type', 'user').neq('message_type', 'command').order('created_at', { ascending: false }).limit(1))?.[0]?.content as string | undefined
+    const text = `[System] The owner APPROVED your request to use ${a.provider}${a.tool ? ` (${a.tool})` : ''} for "${a.action}". Do NOT ask for permission again. Carry out the original request now${last ? `:\n"${last.slice(0, 1500)}"` : '.'}`
+    const job = runChat(owner, convId, { text, sender: 'System', trusted: true, agent: a.requested_by, source: 'web', requestId: `approval:${id}` })
+      .then(async replies => { if (actor.label === 'telegram-admin') for (const r of replies) await notify(owner, `${r.agent}\n${r.text}`) })
+      .catch(e => console.error('resume after approval', (e as Error).message))
+    // deno-lint-ignore no-explicit-any
+    ;(globalThis as any).EdgeRuntime?.waitUntil?.(job)
+  }
+  return approve ? 'Approved. The AI is continuing the task.' : 'Rejected.'
 }

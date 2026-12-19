@@ -71,6 +71,20 @@ export function safeUrl(raw: string) {
   return c.url
 }
 /** fetch() for user-supplied endpoints: re-resolves DNS right before the request and never follows redirects. */
+/** Like guardedFetch, but follows up to 4 redirects, re-checking every hop against the public-host rules. */
+export async function guardedFetchFollow(url: string, init: RequestInit = {}) {
+  let current = url
+  for (let i = 0; i < 5; i++) {
+    const c = checkPublicUrl(current)
+    if (!c.ok) throw new Fail(c.reason, 400, 'ssrf')
+    await assertPublicHost(c.host)
+    const res = await fetch(current, { ...init, redirect: 'manual' })
+    const loc = res.headers.get('location')
+    if (res.status >= 300 && res.status < 400 && loc) { current = new URL(loc, current).toString(); continue }
+    return res
+  }
+  throw new Fail('Too many redirects.', 502, 'redirect')
+}
 export async function guardedFetch(url: string, init: RequestInit = {}) {
   const c = checkPublicUrl(url)
   if (!c.ok) throw new Fail(c.reason, 400, 'ssrf')

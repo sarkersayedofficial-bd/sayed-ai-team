@@ -706,15 +706,15 @@ export function Home({ owner, projects, hook, go }: { owner: string; projects: P
 
       <div className="overview-orbit" aria-label="Your AI team">
         <div className="atom">
-          <div className="atom-plane atom-plane-a"><span className="atom-ring"/></div>
-          <div className="atom-plane atom-plane-b"><span className="atom-ring"/></div>
           <div className="atom-core"><Sparkles size={22}/><b>Your AI Team</b></div>
-          {connectedAgents.slice(0, 8).map((connection, index) => {
-            const orbit = index % 2 === 0 ? 'a' : 'b'
-            const onOrbit = connectedAgents.slice(0, 8).filter((_, i) => i % 2 === index % 2).length
-            const slot = Math.floor(index / 2)
-            return <div className={`atom-plane atom-plane-${orbit} atom-plane-agents`} key={connection.provider_id}>
-              <div className="atom-agent" title={connection.extra?.name ?? connection.provider_id} style={{ '--slot': slot, '--on-orbit': onOrbit } as React.CSSProperties}>
+          {connectedAgents.length === 0 && <div className="atom-plane" style={{ '--tilt': '-28deg' } as React.CSSProperties}><span className="atom-ring"/></div>}
+          {/* One orbit per AI. A new AI adds a new orbit, tilted so they spread around the core like an atom. */}
+          {connectedAgents.slice(0, 12).map((connection, index, list) => {
+            const tilt = list.length === 1 ? -28 : Math.round(-70 + (index * 180) / list.length)
+            const style = { '--tilt': `${tilt}deg`, '--dur': `${24 + index * 3}s`, '--dir': index % 2 ? 'reverse' : 'normal', '--delay': `${-index * 5}s` } as React.CSSProperties
+            return <div className="atom-plane atom-plane-agents" style={style} key={connection.provider_id}>
+              <span className="atom-ring"/>
+              <div className="atom-agent" title={connection.extra?.name ?? connection.provider_id}>
                 <span className="atom-agent-face"><Logo id={connection.provider_id} src={connection.extra?.logo} size={22}/></span>
               </div>
             </div>
@@ -837,6 +837,10 @@ export function Home({ owner, projects, hook, go }: { owner: string; projects: P
 export function Limits({ owner }: { owner: string }) {
   const { rows: connections, load: loadConnections } = useConnections(owner)
   const [usage, setUsage] = useState<UsageRow[]>([])
+  type Live = { provider: string; http?: number; headers?: Record<string, string>; account?: Record<string, unknown>; error?: string }
+  const [live, setLive] = useState<Record<string, Live>>({})
+  const [liveBusy, setLiveBusy] = useState(false)
+  const checkLive = async () => { setLiveBusy(true); try { const r = await api<{ providers: Live[] }>('limits_live'); setLive(Object.fromEntries(r.providers.map(x => [x.provider, x]))) } catch { /* keep old */ } setLiveBusy(false) }
   const [credit, setCredit] = useState<Record<string, unknown> | null>(null)
   const [updatedAt, setUpdatedAt] = useState('')
   const [loading, setLoading] = useState(true)
@@ -865,6 +869,8 @@ export function Limits({ owner }: { owner: string }) {
     const timer = window.setInterval(() => void refresh(), 30000)
     return () => window.clearInterval(timer)
   }, [owner])
+
+  useEffect(() => { if (connections.length) void checkLive() }, [connections.length])
 
   useEffect(() => {
     if (connections.some(c => c.provider_id === 'openrouter')) {
@@ -975,28 +981,21 @@ export function Limits({ owner }: { owner: string }) {
                 </a>
               </div>
 
-              {p.id === 'openrouter' && c && (
-                <div className="limits-live-credit">
-                  <b>OpenRouter live account data</b>
-                  <span>
-                    {Number.isFinite(openRouterCredit)
-                      ? `Remaining credit: $${openRouterCredit.toFixed(2)}`
-                      : 'Credit balance not reported'}
-                  </span>
-                  <span>
-                    {Number.isFinite(openRouterUsage)
-                      ? `Account usage: $${openRouterUsage.toFixed(2)}`
-                      : 'Account usage not reported'}
-                  </span>
+              {c && (() => {
+                const l = live[p.id]
+                const h = Object.entries(l?.headers ?? {})
+                const acc = l?.account
+                return <div className="limits-live-credit">
+                  <b>Live from provider {liveBusy && '…'}</b>
+                  {l?.error && <span>Could not check: {l.error}</span>}
+                  {l?.http === 429 && <span>⚠ Rate limited right now (HTTP 429)</span>}
+                  {acc && <span>{Object.entries(acc).slice(0, 5).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' · ')}</span>}
+                  {h.slice(0, 8).map(([k, v]) => <span key={k}>{k.replace(/^x-|^anthropic-/, '')}: {v}</span>)}
+                  {l && !h.length && !acc && !l.error && <span>This provider does not publish remaining quota through its API. Open its dashboard for exact limits.</span>}
+                  {!l && !liveBusy && <span>Checking…</span>}
+                  <button className="secondary-button" disabled={liveBusy} onClick={() => void checkLive()}>Check now</button>
                 </div>
-              )}
-
-              {c && p.id !== 'openrouter' && (
-                <p className="limits-provider-note">
-                  Provider account billing data is not available through this dashboard yet.
-                  Token totals show Sayed AI Team application logs, not the provider's full account usage.
-                </p>
-              )}
+              })()}
 
               {!c && (
                 <p className="limits-provider-note">
