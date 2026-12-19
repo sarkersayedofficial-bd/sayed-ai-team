@@ -737,3 +737,11 @@ html[data-theme=light] .chat2-menu button{color:#99414b}
 html[data-theme=light] .chat2-menu button:hover{background:rgba(153,9,27,0.12)}
 html[data-theme=light] .md blockquote{border-left:3px solid rgba(73,64,153,0.7);background:rgba(141,141,141,0.1)}
 html[data-theme=light] .md hr{border-top:1px solid rgba(141,141,141,0.35)}
+html[data-theme=light] .app-shell .sidebar .safe-card{border:1px solid rgba(52,39,153,0.25);background:linear-gradient(
+    135deg,
+    rgba(52,39,153,0.12),
+    rgba(52,39,153,0.03)
+  )}
+html[data-theme=light] .app-shell .safe-icon{background:rgba(52,39,153,0.15);color:#4e4299}
+html[data-theme=light] .app-shell .sidebar-bottom .profile{border:1px solid rgba(52,39,153,0.15);background:rgba(52,39,153,0.06)}
+html[data-theme=light] .app-shell .sidebar::-webkit-scrollbar-thumb{background:rgba(88,96,120,0.45)}

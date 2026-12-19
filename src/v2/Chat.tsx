@@ -6,7 +6,7 @@ import { Markdown } from './Markdown'
 import { api, download, Logo, upload, useRows, when } from './lib'
 
 type Conv = { id: string; title: string; kind: string; project_id: string | null; agent_id: string | null; status: string; updated_at: string }
-type Message = { id: string; sender_type: string; sender_name: string; agent_id: string | null; content: string; created_at: string; conversation_id: string; attachments: { model?: string; files?: { id: string; name: string; storage_path: string }[] } | null }
+type Message = { id: string; sender_type: string; sender_name: string; agent_id: string | null; content: string; created_at: string; conversation_id: string; provider_id?: string | null; sender_user_id?: string | null; attachments: { model?: string; provider?: string; files?: { id: string; name: string; storage_path: string }[] } | null }
 export type Agent = { id: string; provider: string }
 type Project = { id: string; name: string }
 type Props = { owner: string; isModerator: boolean; kind: 'codespace' | 'team'; projects: Project[]; onNewProject: (name: string) => string; onToast: (m: string) => void }
@@ -23,6 +23,8 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
   type Pending = { id: string; name: string; url?: string; mime?: string; size?: number }
   const [pending, setPending] = useState<Pending[]>([])
   const [menu, setMenu] = useState<string | null>(null)
+  const [me, setMe] = useState<{ id: string; photo: string | null }>({ id: '', photo: null })
+  useEffect(() => { void (async () => { try { const { data } = await supabase!.auth.getUser(); const p = await api<{ photo_url: string | null }>('profile_get'); setMe({ id: data.user?.id ?? '', photo: p.photo_url }) } catch { /* initials are used instead */ } })() }, [])
   const ta = useRef<HTMLTextAreaElement>(null)
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState(false)
@@ -371,9 +373,13 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
               {messages.map(m =>
                 <article key={m.id} className={`chat2-message ${m.sender_type}`}>
                   <div className="chat2-message-avatar">
-                    {m.agent_id
-                      ? <Logo id={agents.rows.find(a => a.id === m.agent_id)?.provider ?? m.agent_id} size={19}/>
-                      : <span>{m.sender_type === 'user' ? 'You' : 'AI'}</span>
+                    {m.sender_type === 'user'
+                      ? (me.photo && (!m.sender_user_id || m.sender_user_id === me.id)
+                        ? <img src={me.photo} alt={m.sender_name}/>
+                        : <span>{(m.sender_name || 'You').slice(0, 2).toUpperCase()}</span>)
+                      : m.sender_type === 'agent'
+                        ? <Logo id={m.provider_id ?? m.attachments?.provider ?? agents.rows.find(a => a.id === m.agent_id)?.provider ?? m.agent_id ?? 'ai'} size={22}/>
+                        : <img src="/favicon.png" alt="System"/>
                     }
                   </div>
 

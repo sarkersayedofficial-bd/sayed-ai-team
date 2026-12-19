@@ -99,7 +99,9 @@ async function geminiNativeModels(key: string, firstStatus: number, firstMessage
   return ids
 }
 
-const NOT_CHAT = /embed|whisper|tts|image|audio|guard|moderat|imagen|veo|dall|rerank|realtime|transcri|aqa|babbage|davinci|live|computer|robotics|orpheus/i
+const NOT_CHAT = /embed|whisper|tts|image|audio|guard|moderat|imagen|veo|dall|rerank|realtime|transcri|aqa|babbage|davinci|live|computer|robotics|orpheus|nano-?banana|hydrogen|lyria|learnlm|deep-research|safeguard|-vl-?ocr|ocr|search-preview|diffusion|flux|sdxl|stable-|video|music|speech|translate/i
+/** Hosts that resell many vendors' models. In Auto mode a vendor's own API is tried before these. */
+const AGGREGATORS = new Set(['openrouter', 'together', 'fireworks', 'deepinfra'])
 const VISION = /gemini|gpt-4o|gpt-4\.1|gpt-5|claude|llama-?4|vision|pixtral|qwen.*vl|maverick|scout|grok-(4|vision)/i
 
 /** Higher is better. A name-based estimate: vendors do not publish a comparable quality score through their APIs. */
@@ -119,7 +121,8 @@ export const planOf = (c: Conn): 'free' | 'paid' => (c.extra as { plan?: string 
 /** Models the owner may choose for this key. A free key only lists models that can run without charge. */
 export function modelCatalog(c: Conn) {
   const plan = planOf(c)
-  let list = (c.models ?? []).filter(m => !NOT_CHAT.test(m))
+  const bad = (c.extra as { bad?: Record<string, number> }).bad ?? {}
+  let list = (c.models ?? []).filter(m => !NOT_CHAT.test(m) && !((bad[m] ?? 0) > Date.now()))
   if (c.provider_id === 'openrouter' && plan === 'free') list = list.filter(m => m.endsWith(':free'))
   return list.map(id => ({ id, free: c.provider_id === 'openrouter' ? id.endsWith(':free') : plan === 'free', quality: quality(id) })).sort((a, b) => b.quality - a.quality || b.id.localeCompare(a.id, undefined, { numeric: true }))
 }
@@ -190,6 +193,7 @@ export async function ask(owner: string, agent: string, messages: Msg[], opts: {
   const cands: Cand[] = []
   for (const c of all) for (const model of (c === own ? pickModels(c, !!opts.light) : pickModels(c, !!opts.light).slice(0, 3))) cands.push({ c, model, paid: planOf(c) === 'paid' && !(c.provider_id === 'openrouter' && model.endsWith(':free')), q: quality(model), own: c === own })
   cands.sort((a, b) => Number(b.own) - Number(a.own)
+    || (own ? 0 : Number(AGGREGATORS.has(a.c.provider_id)) - Number(AGGREGATORS.has(b.c.provider_id)))
     || (opts.light ? Number(a.paid) - Number(b.paid) || a.q - b.q : Number(b.paid) - Number(a.paid) || b.q - a.q))
   if (opts.vision) cands.sort((a, b) => Number(VISION.test(b.model)) - Number(VISION.test(a.model)))
   const now = Date.now()
@@ -206,7 +210,13 @@ export async function ask(owner: string, agent: string, messages: Msg[], opts: {
       last = `${x.model}: empty reply`
     } catch (e) {
       last = (e as Error).message
-      cooldown.set(`${x.c.provider_id}|${x.model}`, Date.now() + (NOT_AVAILABLE.test(last) ? 600_000 : 60_000))
+      const gone = NOT_AVAILABLE.test(last)
+      cooldown.set(`${x.c.provider_id}|${x.model}`, Date.now() + (gone ? 600_000 : 60_000))
+      if (/not found|does not exist|decommission|no longer|deprecated|not supported|unsupported|no endpoints|invalid model|model_not_found|not a valid model/i.test(last)) { // remember for a day, so the model also disappears from the dropdown
+        const bad = { ...((x.c.extra as { bad?: Record<string, number> }).bad ?? {}), [x.model]: Date.now() + 86_400_000 }
+        ;(x.c.extra as Record<string, unknown>).bad = bad
+        await db.from('ai_connections').update({ extra: x.c.extra }).eq('user_id', owner).eq('provider_id', x.c.provider_id).then(() => undefined, () => undefined)
+      }
     }
   }
   throw new Fail(`Every connected AI is busy or unavailable right now (${tried} tried). Last error: ${last.slice(0, 200)}`, 503, 'all_busy')

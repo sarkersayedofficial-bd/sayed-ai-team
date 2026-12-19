@@ -254,7 +254,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
   return <div className={`app-shell ${menuOpen ? 'menu-open' : ''}`}>
     {menuOpen && <div className="menu-backdrop" onClick={() => setMenuOpen(false)}/>}
     <aside className="sidebar">
-      <div className="brand brand-logo"><Logo height={40}/><small className="brand-version">v{APP_VERSION}</small></div>
+      <div className="brand brand-logo"><b className="menu-title">Menu</b><small className="brand-version">Sayvonex v{APP_VERSION}</small></div>
       <div className="workspace-label">WORKSPACE</div>
       <div className="project-switch">
                 <div className="project-icon"><FolderKanban size={16}/></div>
@@ -273,10 +273,13 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
 
     <main className="main">
       <header className="topbar">
-        <button className="icon-button menu-toggle" aria-label="Menu" title="Menu" onClick={() => setMenuOpen(o => !o)}><Menu size={19}/></button>
-        <div className="crumb">Workspace <span>/</span> <b>{page}</b></div>
+        <Logo className="topbar-logo" height={34}/>
         <div className="top-actions"><div className={`save-state ${syncStatus.includes('failed') || syncStatus.includes('error') ? 'sync-error' : ''}`}><span/> {syncStatus}</div><ThemeToggle theme={themeState.theme} toggle={themeState.toggle}/><button className="icon-button" title="Help" onClick={() => setToast('Your projects and work are saved to your Supabase cloud database. Export backups regularly.')}><CircleHelp size={18}/></button><span className="account-email">{email}</span><button className="secondary-button signout-button" onClick={onSignOut}>Sign out</button></div>
       </header>
+      <nav className="menubar" aria-label="Main menu">
+        <button className="menubar-button" aria-label="Menu" onClick={() => setMenuOpen(o => !o)}><Menu size={18}/> <span>Menu</span></button>
+        <div className="crumb">Workspace <span>/</span> <b>{page}</b></div>
+      </nav>
       <div className="content">
         {page === 'Overview' && <Home owner={userId} projects={data.projects} hook={workspace} go={setPage}/>}
         {(page === 'Codespace' || page === 'Team Room') && <Chat key={page} owner={userId} isModerator={isModerator} kind={page === 'Codespace' ? 'codespace' : 'team'} projects={data.projects} onNewProject={createProject} onToast={setToast}/>}
