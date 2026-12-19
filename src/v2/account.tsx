@@ -57,12 +57,12 @@ export function StorageAdmin({ onToast }: { onToast: Toast }) {
   return <div className="v2-card">
     <b>Storage quotas (Super Admin)</b>
     <small>Limits apply to built-in storage only. Google Drive uses each person's own Drive space.</small>
-    <table className="plug-table"><thead><tr><th>Workspace</th><th>Used</th><th>Files</th><th>Quota</th><th/></tr></thead><tbody>
+    <div className="table-scroll"><table className="plug-table"><thead><tr><th>Workspace</th><th>Used</th><th>Files</th><th>Quota</th><th/></tr></thead><tbody>
       {rows.map(w => <tr key={w.workspace_id}>
         <td>{w.email}<br/><small>{w.role.replace('_', ' ')}</small></td><td>{bytes(w.used_bytes)}</td><td>{w.files}</td>
         <td>{w.quota_bytes == null ? 'No limit' : bytes(w.quota_bytes)}</td>
         <td><div className="plug-row"><input type="number" min="0" style={{ width: 90 }} placeholder="MB" value={mb[w.workspace_id] ?? ''} onChange={e => setMb({ ...mb, [w.workspace_id]: e.target.value })}/><button className="primary-button" onClick={() => void save(w, false)}>Set</button>{w.quota_bytes != null && <button className="secondary-button" onClick={() => void save(w, true)}>Clear</button>}</div></td>
       </tr>)}
-    </tbody></table>
+    </tbody></table></div>
   </div>
 }

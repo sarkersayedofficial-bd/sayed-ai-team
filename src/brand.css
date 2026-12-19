@@ -227,3 +227,76 @@ html[data-theme=light] .lg-kicker { color: #4a3fb0; }
   .lg-brand ul { display: none; }
   .auth-card.lg-card { justify-self: stretch; max-width: none; }
 }
+
+/* ======================================================================
+   UI polish layer: Plugins, Dashboard, Settings, Storage, Agent library.
+   Only spacing, controls, tables and small-screen behaviour. Colours come from the existing themes.
+   ====================================================================== */
+.content :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea) { border-radius: 10px; }
+.v2-card :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select) { min-height: 40px; box-sizing: border-box; max-width: 100%; }
+.v2-card textarea { box-sizing: border-box; max-width: 100%; }
+form.v2-card { display: grid; gap: 10px; align-content: start; }
+form.v2-card > b, .v2-card > b:first-child { font-size: 15px; }
+form.v2-card > small, .v2-card > small { line-height: 1.5; }
+form.v2-card .row { display: flex; align-items: center; gap: 10px; }
+.v2-card .field { display: grid; gap: 6px; margin: 0; }
+.v2-card .field > span { font-size: 12px; opacity: .75; }
+.v2-card code { overflow-wrap: anywhere; }
+.v2-grid { gap: 14px; }
+.v2-title { margin-bottom: 18px; }
+.v2-title h1 { font-size: clamp(24px, 3.2vw, 32px); letter-spacing: -.01em; }
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
+.table-scroll .plug-table { min-width: 560px; }
+.v2-card:has(> .plug-table) { overflow-x: auto; }
+
+/* buttons: one size, visible keyboard focus */
+:is(.primary-button, .secondary-button, .danger-button) { min-height: 38px; border-radius: 10px; }
+:is(.primary-button, .secondary-button, .danger-button, .icon-button, .plug-tabs button, .cx-chips button, .cx-tabs button):focus-visible,
+:is(input, select, textarea):focus-visible { outline: 2px solid #8b7bff; outline-offset: 2px; }
+:is(.primary-button, .secondary-button, .danger-button):disabled { opacity: .55; cursor: not-allowed; }
+
+/* Plugins: one scrolling row of tabs instead of a 3-line pile on phones */
+@media (max-width: 760px) {
+  .content .plug-tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; padding: 6px !important; margin-bottom: 14px !important; }
+  .content .plug-tabs::-webkit-scrollbar { display: none; }
+  .content .plug-tabs button { flex: 0 0 auto !important; white-space: nowrap; }
+}
+.plug-card .plug-row > button { flex: 0 0 auto; }
+.v2-card.plug-card { transition: border-color .15s ease, transform .15s ease; }
+.v2-card.plug-card:hover { border-color: rgba(124,108,255,.45); }
+.v2-line { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.v2-line > span { color: #8f9aac; font-size: 12px; }
+
+/* Dashboard */
+.overview-page { display: grid; gap: 22px; }
+.overview-stats { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.overview-stat { text-align: left; cursor: pointer; display: grid; gap: 4px; transition: border-color .15s ease, transform .15s ease; }
+.overview-stat:hover { transform: translateY(-1px); border-color: rgba(124,108,255,.5); }
+.overview-stat strong { font-size: clamp(22px, 3vw, 28px); line-height: 1.1; }
+.overview-stat span { font-size: 12px; opacity: .7; overflow-wrap: anywhere; }
+.overview-team-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)) !important; gap: 12px; }
+.overview-service-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.overview-service { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.overview-service span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) {
+  .overview-heading-row { flex-direction: column; align-items: stretch !important; gap: 10px; }
+  .overview-heading-row .secondary-button { align-self: flex-start; }
+  .overview-empty-team { flex-direction: column; text-align: center; align-items: center; }
+}
+
+/* Cloud library / storage */
+.library-page { display: grid; gap: 18px; }
+.library-toolbar, .library-filters { flex-wrap: wrap; gap: 8px; }
+.library-search { min-width: 0; flex: 1 1 220px; }
+.library-file-name, .library-file-meta { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 760px) { .library-hero { flex-direction: column; align-items: flex-start; gap: 12px; } .library-toolbar > * { flex: 1 1 100%; } }
+
+/* Agent library / memory */
+.memory-list { display: grid; gap: 10px; }
+.memory-item-top, .memory-item-footer { flex-wrap: wrap; gap: 8px; }
+.memory-list :is(p, small, span) { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .memory-summary { grid-template-columns: 1fr !important; } }
+
+/* Settings page cards stack evenly */
+.settings-card { min-width: 0; }
+@media (max-width: 760px) { .settings-card { flex-direction: column; align-items: flex-start; gap: 10px; } .settings-card .primary-button, .settings-card .secondary-button { width: 100%; } }

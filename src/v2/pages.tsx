@@ -641,7 +641,7 @@ export function WorkspaceSettings({ owner, hook, onToast }: { owner: string; hoo
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); await hook.load(); onToast(ok) } catch (e) { onToast((e as Error).message) } }
   return <div className="v2-grid">
     <form className="v2-card" onSubmit={e => { e.preventDefault(); void run(() => hook.save({ workspace_name: (name ?? hook.settings.workspace_name).trim() }), 'Saved') }}>
-      <b>Workspace name</b><input required maxLength={60} value={name ?? hook.settings.workspace_name} onChange={e => setName(e.target.value)}/><button className="primary-button">Save</button></form>
+      <b>Workspace name</b><small>Shown in the top bar and in invitation emails.</small><input required maxLength={60} value={name ?? hook.settings.workspace_name} onChange={e => setName(e.target.value)}/><button className="primary-button">Save</button></form>
     <form className="v2-card" onSubmit={e => { e.preventDefault(); void run(async () => { setCode((await api<{ code: string }>('telegram_connect', { token })).code); setToken('') }, 'Bot connected') }}>
       <div className="row"><Logo id="telegram"/><b>Telegram {hook.settings.telegram_bot && `@${hook.settings.telegram_bot}`}</b></div>
       <input type="password" autoComplete="off" required placeholder="BotFather token" value={token} onChange={e => setToken(e.target.value)}/><button className="primary-button">Connect bot</button>
