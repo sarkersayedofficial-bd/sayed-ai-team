@@ -140,3 +140,35 @@ html[data-theme=light] .menubar { background: rgba(243, 245, 250, .9); }
   .cx-sync { margin-left: 0; }
   .cx-bar select { flex: 1; }
 }
+
+/* ---------- Plugins: marketplace additions ---------- */
+.cx-search { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line, rgba(128,128,150,.3)); }
+.cx-search input { border: 0; background: none; outline: none; flex: 1; padding: 10px 0; color: inherit; font: inherit; min-width: 0; }
+.cx-section { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cx-section h3 { margin: 0; } .cx-section small { color: var(--muted, #8b93a7); }
+.cx-count { font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line, rgba(128,128,150,.3)); margin-left: 6px; font-weight: 600; }
+.cx-pcard { display: grid; gap: 12px; padding: 16px; border-radius: 14px; border: 1px solid var(--line, rgba(128,128,150,.28)); align-content: start; }
+.v2-card.cx-pcard { background: var(--card, rgba(128,128,150,.06)); }
+.cx-pcard-top { display: flex; align-items: center; gap: 12px; }
+.cx-pcard-top .cx-title { display: grid; gap: 4px; justify-items: start; }
+.cx-pcard p { margin: 0; font-size: 13px; color: var(--muted, #8b93a7); min-height: 38px; }
+.cx-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding-top: 12px; border-top: 1px solid var(--line, rgba(128,128,150,.25)); }
+.cx-stats small { display: block; color: var(--muted, #8b93a7); font-size: 12px; }
+.cx-stats b { font-size: 22px; }
+.cx-bar-meter { display: block; height: 4px; border-radius: 4px; background: rgba(128,128,150,.25); overflow: hidden; margin-top: 4px; }
+.cx-bar-meter u { display: block; height: 100%; background: #4f8cff; text-decoration: none; }
+.cx-more { place-items: center; text-align: center; border-style: dashed; color: var(--muted, #8b93a7); }
+.cx-more b { color: var(--text, inherit); }
+.cx-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.cx-chips button { white-space: nowrap; border: 1px solid var(--line, rgba(128,128,150,.3)); background: none; color: inherit; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.cx-chips button.on { background: rgba(124,108,255,.22); border-color: rgba(124,108,255,.6); font-weight: 600; }
+.cx > .cx-tabs { width: fit-content; }
+.cx-logo-brand { background: #f3f4f8; border-color: rgba(0,0,0,.08); }
+.cx-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.cx-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line, rgba(128,128,150,.35)); color: var(--muted, #8b93a7); }
+.cx-tag.native { border-color: rgba(79,140,255,.6); color: #6ea0ff; }
+.cx-tag.custom { border-color: rgba(48,200,120,.55); color: #3fcf8e; }
+.cx-tag.config { border-color: rgba(240,170,60,.65); color: #e8a23a; }
+html[data-theme=light] .cx-tag.native { color: #2f64c8; } html[data-theme=light] .cx-tag.custom { color: #1b8a55; } html[data-theme=light] .cx-tag.config { color: #a76a0a; }
+.cx-card .cx-actions a { text-decoration: none; }
+.link-button { background: none; border: 0; padding: 0; color: #6ea0ff; cursor: pointer; text-decoration: underline; font: inherit; }

@@ -182,7 +182,9 @@ async function toolsFor(owner: string, agent: string, conv: { id: string; projec
     } })
   }
   const permRows = (must(await db.from('integration_permissions').select('subject_kind,subject_id,provider,tool,resource,action,allowed').eq('user_id', owner)) ?? []) as PermRow[]
-  if (trusted) for (const c of all.filter(c => c.extra.type === 'mcp').slice(0, 3)) {
+  // Catalog connectors are per AI: the owner switched them on for this agent (read grant). Older hand-added MCP servers stay available to all.
+  const mcpAll = all.filter(c => c.extra.type === 'mcp' && (!c.extra.catalog || decidePermission(permRows, { agent, provider: c.provider_id, action: 'read' }).allowed))
+  if (trusted) for (const c of mcpAll.slice(0, 6)) {
     try {
       const client = await mcp(c.extra.base!, c.enc_key ? await open(c.enc_key) : '')
       const list = await client.rpc('tools/list', {})

@@ -8,6 +8,7 @@ import { decideApproval } from './approvals.ts'
 import { notify, tg, transcribeBytes, webhook } from './telegram.ts'
 import * as drive from './gdrive.ts'
 import * as cx from './connectors.ts'
+import { catalogEntry } from './catalog.ts'
 import { safeFileName } from './pure.ts'
 import { assignRole, listRoles, removeRole, saveRole } from './roles.ts'
 import { decidePermission, type PermAction, sniffImage } from './pure.ts'
@@ -416,6 +417,25 @@ Deno.serve(async req => {
 
       // ----- Connectors (per-AI access to GitHub / Google Drive / Telegram) -----
       case 'connectors_overview': ownerOnly(); return reply(await cx.overview(owner))
+      case 'connector_account_connect': {
+        ownerOnly()
+        await rateLimit(`cxconnect:${user.id}`, 10, 300, 'connection attempts')
+        const e = catalogEntry(str(body.connector, 40))
+        if (!e || e.impl !== 'mcp' || !e.mcp) throw new Fail('This connector cannot be connected from here.', 400)
+        const token = e.mcp.auth === 'none' ? '' : str(body.token, 2000)
+        // Test the credential against the vendor's server before storing anything.
+        let info: { serverInfo?: { name?: string } } | undefined
+        try { info = (await mcp(e.mcp.url, token)).info } catch (err) { throw new Fail(`${e.name} did not accept this credential: ${(err as Error).message}`, 400, 'mcp_rejected') }
+        await cx.saveMcp(owner, actor, e, token, info?.serverInfo?.name ?? null)
+        return reply({ ok: true })
+      }
+      case 'connector_account_disconnect': {
+        ownerOnly()
+        const e = catalogEntry(str(body.connector, 40))
+        if (!e || e.impl !== 'mcp') throw new Fail('Unknown connector.', 400)
+        await cx.removeMcp(owner, actor, e)
+        return reply({ ok: true })
+      }
       case 'connector_enable': { ownerOnly(); await cx.enable(owner, actor, str(body.ai, 60), str(body.connector, 20)); return reply({ ok: true }) }
       case 'connector_disable': { ownerOnly(); return reply(await cx.disable(owner, actor, str(body.ai, 60), str(body.connector, 20))) }
 

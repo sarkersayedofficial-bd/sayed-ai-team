@@ -35,7 +35,7 @@ export const PROVIDER_INFO: Record<string, { name: string; dashboard: string; ca
   deepinfra: { name: 'DeepInfra', dashboard: 'https://deepinfra.com/dash/api_keys', capabilities: ['chat', 'tools'], free_tier: false },
 }
 
-export type Conn = { provider_id: string; enc_key: string; model: string | null; models: string[]; status?: string; last_tested_at?: string | null; last_error?: string | null; extra: { base?: string; name?: string; mention?: string; type?: string; logo?: string; plan?: string } }
+export type Conn = { provider_id: string; enc_key: string; model: string | null; models: string[]; status?: string; last_tested_at?: string | null; last_error?: string | null; extra: { base?: string; name?: string; mention?: string; type?: string; logo?: string; plan?: string; catalog?: string; server?: string | null } }
 
 export const headers = (provider: string, key: string): Record<string, string> => ({
   'Content-Type': 'application/json',
