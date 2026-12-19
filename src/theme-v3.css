@@ -6193,3 +6193,97 @@ select {
 /* ---------- Markdown extras ---------- */
 .md blockquote { margin: .4em 0 .7em; padding: 6px 12px; border-left: 3px solid rgba(163, 153, 255, .7); background: rgba(127, 127, 127, .1); border-radius: 0 8px 8px 0; }
 .md hr { border: 0; border-top: 1px solid rgba(127, 127, 127, .35); margin: .8em 0; }
+
+/* ===== SIDEBAR APPROVAL & PROFILE FIX ===== */
+
+.app-shell .sidebar .sidebar-bottom {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 12px !important;
+  width: 100%;
+  padding: 12px 0 0;
+  margin-top: auto;
+  box-sizing: border-box;
+}
+
+.app-shell .sidebar .safe-card {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  width: 100%;
+  padding: 14px !important;
+  border: 1px solid rgba(139, 124, 255, 0.25);
+  border-radius: 14px;
+  background: linear-gradient(
+    135deg,
+    rgba(139, 124, 255, 0.12),
+    rgba(139, 124, 255, 0.03)
+  );
+  box-sizing: border-box;
+}
+
+.app-shell .safe-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: rgba(139, 124, 255, 0.15);
+  color: #a99bff;
+}
+
+.app-shell .safe-card > div:last-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.app-shell .safe-card b {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.app-shell .safe-card small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.app-shell .sidebar-bottom .profile {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px !important;
+  border: 1px solid rgba(139, 124, 255, 0.15);
+  border-radius: 14px;
+  background: rgba(139, 124, 255, 0.06);
+  box-sizing: border-box;
+}
+
+.app-shell .profile .avatar {
+  flex-shrink: 0;
+}
+
+.app-shell .profile > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-shell .profile b,
+.app-shell .profile small {
+  display: block;
+  white-space: normal;
+}
+
+.app-shell .profile .online-dot {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* ===== END SIDEBAR FIX ===== */
