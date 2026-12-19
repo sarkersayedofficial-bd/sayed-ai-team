@@ -23,6 +23,8 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
   type Pending = { id: string; name: string; url?: string; mime?: string; size?: number }
   const [pending, setPending] = useState<Pending[]>([])
   const [menu, setMenu] = useState<string | null>(null)
+  const [histOpen, setHistOpen] = useState(false)
+  useEffect(() => { setHistOpen(false) }, [current, fresh])
   const [me, setMe] = useState<{ id: string; photo: string | null }>({ id: '', photo: null })
   useEffect(() => { void (async () => { try { const { data } = await supabase!.auth.getUser(); const p = await api<{ photo_url: string | null }>('profile_get'); setMe({ id: data.user?.id ?? '', photo: p.photo_url }) } catch { /* initials are used instead */ } })() }, [])
   const ta = useRef<HTMLTextAreaElement>(null)
@@ -178,7 +180,13 @@ export function Chat({ owner, isModerator, kind, projects, onNewProject, onToast
   return (
     <div className={`chat2 ${isTeam ? 'chat2-team' : 'chat2-codespace'}`}>
 
-      <aside className="chat2-history">
+      <div className="chat2-mobilebar">
+        <button className="chat2-mobilebar-chats" onClick={() => setHistOpen(true)}><MessageSquare size={16}/> <span>{conv?.title ?? 'Chats'}</span></button>
+        <button className="chat2-mobilebar-new" onClick={() => isTeam ? setFresh(true) : void create(null)} title="New chat"><Plus size={18}/></button>
+      </div>
+      {histOpen && <div className="chat2-sheet-backdrop" onClick={() => setHistOpen(false)}/>}
+      <aside className={`chat2-history ${histOpen ? 'open' : ''}`}>
+        <button className="chat2-sheet-close" aria-label="Close" onClick={() => setHistOpen(false)}><X size={18}/></button>
         <div className="chat2-history-head">
           <div className="chat2-history-brand">
             <span className="chat2-brand-icon"><Sparkles size={17}/></span>

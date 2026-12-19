@@ -63,3 +63,24 @@ html[data-theme=light] .menubar { background: rgba(243, 245, 250, .9); }
 .chat2-message-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .chat2-message-avatar { width: 36px !important; height: 36px !important; flex: 0 0 36px !important; border-radius: 50% !important; }
 .chat2-message-avatar span { font-size: 11px; font-weight: 700; }
+
+/* ---------- Phone: chat history becomes a slide-up sheet instead of a cramped box ---------- */
+.chat2-mobilebar, .chat2-sheet-close { display: none; }
+@media (max-width: 760px) {
+  .chat2-mobilebar { display: flex; gap: 8px; align-items: center; flex: none; }
+  .chat2-mobilebar-chats { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 14px; border: 1px solid rgba(145, 156, 190, .28); border-radius: 12px; background: rgba(145, 156, 190, .08); color: inherit; font-weight: 600; font-size: 13px; text-align: left; }
+  .chat2-mobilebar-chats span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat2-mobilebar-new { width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: 12px; background: linear-gradient(135deg, #8b7bff, #5b6cff); color: #fff; }
+  .chat2 .chat2-history { display: none !important; }
+  .chat2 .chat2-history.open { display: flex !important; flex-direction: column; position: fixed !important; left: 0; right: 0; bottom: 0; top: 12vh; max-height: none !important; z-index: 80; border-radius: 22px 22px 0 0 !important; padding: 18px 14px 14px !important; overflow: hidden; box-shadow: 0 -20px 60px rgba(0, 0, 0, .55); animation: sheet-up .22s ease; }
+  html[data-theme=dark] .chat2 .chat2-history.open { background: #131828 !important; }
+  html[data-theme=light] .chat2 .chat2-history.open { background: #f3f5fa !important; }
+  .chat2 .chat2-history.open .chat2-history-list { flex: 1; overflow-y: auto; min-height: 0; max-height: none !important; }
+  .chat2 .chat2-history.open .chat2-history-footer { display: none; }
+  .chat2-sheet-close { display: grid; position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; place-items: center; border: 0; border-radius: 50%; background: rgba(145, 156, 190, .18); color: inherit; z-index: 2; }
+  .chat2-sheet-backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(5, 8, 16, .6); }
+  .chat2-dots { opacity: 1 !important; }
+  .chat2-menu { right: 4px; }
+  .chat2-main { height: calc(100dvh - 205px) !important; }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0 } to { transform: none; opacity: 1 } }
