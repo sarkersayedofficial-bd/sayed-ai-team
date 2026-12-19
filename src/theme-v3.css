@@ -6287,3 +6287,178 @@ select {
 }
 
 /* ===== END SIDEBAR FIX ===== */
+/* ===== CHAT & PLUGINS UI FIX ===== */
+
+/* Chat layout */
+.chat2,
+.chat2-main {
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+.chat2-main {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden;
+}
+
+.chat2-messages {
+  flex: 1 1 auto !important;
+  min-height: 300px !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Chat input */
+.chat2 .chat2-composer {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 10px !important;
+  padding: 12px !important;
+  width: 100% !important;
+  box-sizing: border-box;
+  border-radius: 18px !important;
+}
+
+.chat2-composer textarea {
+  flex: 1 1 0 !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 44px !important;
+  max-height: 220px !important;
+  padding: 10px 12px !important;
+  line-height: 1.5 !important;
+  font-size: 15px !important;
+  resize: none !important;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.chat2-composer-tools,
+.chat2-composer-bottom {
+  display: flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+  gap: 6px !important;
+}
+
+.chat2-send-button {
+  display: grid !important;
+  place-items: center !important;
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 12px !important;
+  flex-shrink: 0;
+}
+
+/* Selection boxes */
+.chat2-start-options {
+  display: grid !important;
+  grid-template-columns: repeat(
+    auto-fit, minmax(min(240px, 100%), 1fr)
+  ) !important;
+  gap: 14px !important;
+}
+
+.chat2-start-option {
+  min-width: 0 !important;
+  padding: 16px !important;
+  border-radius: 16px !important;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.chat2-start-option select {
+  width: 100% !important;
+  min-width: 0 !important;
+  margin-top: 8px;
+}
+
+/* Toolbar */
+.chat2-toolbar,
+.chat2-toolbar-controls {
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.chat2-toolbar select {
+  max-width: 100%;
+}
+
+/* Plugin tabs */
+.plug-tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  padding: 10px !important;
+  border-radius: 16px !important;
+  margin-bottom: 20px !important;
+}
+
+.plug-tabs button {
+  flex: 0 1 auto !important;
+  min-height: 38px;
+  padding: 8px 14px !important;
+  border-radius: 10px !important;
+  cursor: pointer;
+}
+
+/* Plugin cards */
+.v2-card.plug-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 12px !important;
+  padding: 18px !important;
+  min-width: 0 !important;
+  border-radius: 18px !important;
+  box-sizing: border-box;
+}
+
+.plug-card .plug-row {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+}
+
+.plug-card .grow {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+
+.plug-card small {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.plug-card button {
+  min-height: 36px;
+}
+
+/* Mobile */
+@media (max-width: 640px) {
+  .chat2 .chat2-composer {
+    flex-wrap: wrap !important;
+  }
+
+  .chat2-composer textarea {
+    order: -1;
+    flex-basis: 100% !important;
+  }
+
+  .chat2-composer-bottom {
+    margin-left: auto;
+  }
+
+  .chat2-composer-bottom small {
+    display: none;
+  }
+
+  .plug-tabs button {
+    flex: 1 1 110px !important;
+  }
+}
+
+/* ===== END CHAT & PLUGINS UI FIX ===== */
