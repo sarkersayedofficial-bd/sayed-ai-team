@@ -4,7 +4,7 @@ import { checkPublicUrl, isPrivateIp } from './pure.ts'
 export const URL_ = Deno.env.get('SUPABASE_URL')!
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 export const SITE = Deno.env.get('SITE_URL') ?? 'https://sayed-ai-team.pages.dev'
-export const VERSION = '3.0.0'
+export const VERSION = '3.1.0'
 export const db = createClient(URL_, SERVICE, { auth: { persistSession: false } })
 
 export class Fail extends Error { constructor(msg: string, public status = 400, public code = 'error') { super(msg) } }

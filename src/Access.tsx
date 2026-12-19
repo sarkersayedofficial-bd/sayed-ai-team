@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
+import { Logo } from './theme'
 import { supabase } from './supabase'
 
 export type Role = 'owner' | 'separate' | 'moderator'
@@ -90,10 +91,10 @@ export function SetPassword({ email, onDone }: { email: string; onDone: () => vo
   return (
     <div className="auth-screen">
       <div className="auth-card access-auth-card">
-        <div className="access-brand-mark">S</div>
+        <Logo className="auth-logo" height={48}/>
         <div className="eyebrow">ACCOUNT SECURITY</div>
         <h1>Create your password</h1>
-        <p className="access-description">Set a secure password for your Sayed AI Team account.</p>
+        <p className="access-description">Set a secure password for your Sayvonex account.</p>
 
         <div className="access-email">
           <span>ACCOUNT EMAIL</span>

@@ -16,11 +16,11 @@ const ownLink = (hashed: string | undefined | null, type: 'invite' | 'recovery')
 /** Sends through a transactional mail API when one is configured by secret. Returns false when none is. */
 async function sendViaMailApi(to: string, link: string): Promise<boolean> {
   const from = Deno.env.get('MAIL_FROM') ?? ''
-  const subject = 'You have been invited to Sayed AI Team'
-  const html = `<p>You have been invited to join Sayed AI Team.</p><p><a href="${link}">Accept the invitation and set your password</a></p><p>If you did not expect this, ignore this email.</p>`
+  const subject = 'You have been invited to Sayvonex'
+  const html = `<p>You have been invited to join Sayvonex.</p><p><a href="${link}">Accept the invitation and set your password</a></p><p>If you did not expect this, ignore this email.</p>`
   const brevo = Deno.env.get('BREVO_API_KEY')
   if (brevo && from) {
-    const res = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': brevo, 'content-type': 'application/json' }, body: JSON.stringify({ sender: { email: from, name: 'Sayed AI Team' }, to: [{ email: to }], subject, htmlContent: html }) })
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': brevo, 'content-type': 'application/json' }, body: JSON.stringify({ sender: { email: from, name: 'Sayvonex' }, to: [{ email: to }], subject, htmlContent: html }) })
     if (!res.ok) throw new Error(`Brevo ${res.status}: ${(await res.text()).slice(0, 200)}`)
     return true
   }

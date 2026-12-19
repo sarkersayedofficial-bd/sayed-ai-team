@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './supabase'
+import { APP_VERSION, Logo, ThemeToggle, useTheme } from './theme'
 import { AccessDashboard, SetPassword, signOutAndRecord, useLoginTracking, type Access, type Role } from './Access'
 import { Chat } from './v2/Chat'
 import { Plugins } from './v2/plugins'
@@ -25,13 +26,13 @@ type ChatMessage = { id: string; user_id: string; project_id: string; sender_typ
 
 const STORAGE_KEY = 'sayed-ai-team-v1-data'
 const agents: { id: AgentId; name: string; role: string; color: string; initials: string; prompt: string }[] = [
-  { id: 'chatgpt', name: 'ChatGPT', role: 'Planning · Coordination · Final audit', color: '#8bdbb2', initials: 'C', prompt: 'You are the planning and quality-audit lead in Sayed AI Team. Review the project context, define clear steps, risks, acceptance criteria and a practical next action. Do not claim to have changed files or executed actions. Return a concise, structured response.' },
-  { id: 'perplexity', name: 'Perplexity', role: 'Research · Sources · Fact-checking', color: '#70c9dc', initials: 'P', prompt: 'You are the research specialist in Sayed AI Team. Research the task using reliable, current sources. Separate verified facts from assumptions, include source links and dates, explain pros/cons and identify risks. Do not invent citations.' },
-  { id: 'gemini', name: 'Gemini', role: 'Design · UX · Image concepts', color: '#a99cff', initials: 'G', prompt: 'You are the design specialist in Sayed AI Team. Produce a clear design direction, page structure, user flows, visual system, responsive behavior and accessible UI guidance. If image generation is requested, provide a precise image brief. Do not modify files.' },
-  { id: 'claude', name: 'Claude', role: 'Coding · Debugging · Implementation', color: '#e9ae83', initials: 'A', prompt: 'You are the implementation engineer in Sayed AI Team. Work only from the supplied requirements and files. Provide exact file paths and complete code or precise patches, explain how to test, and list risks. Do not claim to commit, push, merge or deploy. Never make changes without the project owner applying them.' },
+  { id: 'chatgpt', name: 'ChatGPT', role: 'Planning · Coordination · Final audit', color: '#8bdbb2', initials: 'C', prompt: 'You are the planning and quality-audit lead in Sayvonex. Review the project context, define clear steps, risks, acceptance criteria and a practical next action. Do not claim to have changed files or executed actions. Return a concise, structured response.' },
+  { id: 'perplexity', name: 'Perplexity', role: 'Research · Sources · Fact-checking', color: '#70c9dc', initials: 'P', prompt: 'You are the research specialist in Sayvonex. Research the task using reliable, current sources. Separate verified facts from assumptions, include source links and dates, explain pros/cons and identify risks. Do not invent citations.' },
+  { id: 'gemini', name: 'Gemini', role: 'Design · UX · Image concepts', color: '#a99cff', initials: 'G', prompt: 'You are the design specialist in Sayvonex. Produce a clear design direction, page structure, user flows, visual system, responsive behavior and accessible UI guidance. If image generation is requested, provide a precise image brief. Do not modify files.' },
+  { id: 'claude', name: 'Claude', role: 'Coding · Debugging · Implementation', color: '#e9ae83', initials: 'A', prompt: 'You are the implementation engineer in Sayvonex. Work only from the supplied requirements and files. Provide exact file paths and complete code or precise patches, explain how to test, and list risks. Do not claim to commit, push, merge or deploy. Never make changes without the project owner applying them.' },
 ]
 const emptyData: Data = {
-  projects: [{ id: 'p-demo', name: 'Sayed AI Team', description: 'Central workspace for planning, research, design and development with four AI assistants.', repo: '', createdAt: new Date().toISOString() }],
+  projects: [{ id: 'p-demo', name: 'Sayvonex', description: 'Central workspace for planning, research, design and development with four AI assistants.', repo: '', createdAt: new Date().toISOString() }],
   tasks: [], memories: [], audits: [],
   budget: { chatgpt: { limit: 100, used: 0 }, perplexity: { limit: 100, used: 0 }, gemini: { limit: 100, used: 0 }, claude: { limit: 100, used: 0 } }
 }
@@ -132,6 +133,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
   }, [])
   const [selectedTask, setSelectedTask] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const themeState = useTheme()
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -252,7 +254,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
   return <div className={`app-shell ${menuOpen ? 'menu-open' : ''}`}>
     {menuOpen && <div className="menu-backdrop" onClick={() => setMenuOpen(false)}/>}
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Sparkles size={19}/></div><div><b>{workspace.settings.workspace_name}</b><small>CONTROL CENTER · V2.0</small></div></div>
+      <div className="brand brand-logo"><Logo height={40}/><small className="brand-version">v{APP_VERSION}</small></div>
       <div className="workspace-label">WORKSPACE</div>
       <div className="project-switch">
                 <div className="project-icon"><FolderKanban size={16}/></div>
@@ -273,7 +275,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
       <header className="topbar">
         <button className="icon-button menu-toggle" aria-label="Menu" title="Menu" onClick={() => setMenuOpen(o => !o)}><Menu size={19}/></button>
         <div className="crumb">Workspace <span>/</span> <b>{page}</b></div>
-        <div className="top-actions"><div className={`save-state ${syncStatus.includes('failed') || syncStatus.includes('error') ? 'sync-error' : ''}`}><span/> {syncStatus}</div><button className="icon-button" title="Help" onClick={() => setToast('Your projects and work are saved to your Supabase cloud database. Export backups regularly.')}><CircleHelp size={18}/></button><span className="account-email">{email}</span><button className="secondary-button signout-button" onClick={onSignOut}>Sign out</button></div>
+        <div className="top-actions"><div className={`save-state ${syncStatus.includes('failed') || syncStatus.includes('error') ? 'sync-error' : ''}`}><span/> {syncStatus}</div><ThemeToggle theme={themeState.theme} toggle={themeState.toggle}/><button className="icon-button" title="Help" onClick={() => setToast('Your projects and work are saved to your Supabase cloud database. Export backups regularly.')}><CircleHelp size={18}/></button><span className="account-email">{email}</span><button className="secondary-button signout-button" onClick={onSignOut}>Sign out</button></div>
       </header>
       <div className="content">
         {page === 'Overview' && <Home owner={userId} projects={data.projects} hook={workspace} go={setPage}/>}
@@ -303,7 +305,7 @@ function WorkspaceApp({ userId, selfId, role, email, onSignOut }: { userId: stri
 }
 
 function SetupRequired() {
-  return <div className="auth-screen"><div className="auth-card"><div className="brand-mark auth-mark"><Sparkles size={20}/></div><div className="eyebrow">FIRST-TIME SETUP</div><h1>Connect your cloud database</h1><p>Before using Sayed AI Team on both laptop and phone, create a Supabase project and add its URL and publishable key to the app environment.</p><ol><li>Create a Supabase project.</li><li>Run <code>supabase/schema.sql</code> in Supabase SQL Editor.</li><li>Copy <code>.env.example</code> to <code>.env.local</code> and fill in the project URL and publishable/anon key.</li><li>Restart the app or redeploy it after adding the environment variables.</li></ol><div className="auth-info">Use only the publishable/anon key in the frontend. Never use the service_role key here.</div></div></div>
+  return <div className="auth-screen"><div className="auth-card"><Logo className="auth-logo" height={52}/><div className="eyebrow">FIRST-TIME SETUP</div><h1>Connect your cloud database</h1><p>Before using Sayvonex on both laptop and phone, create a Supabase project and add its URL and publishable key to the app environment.</p><ol><li>Create a Supabase project.</li><li>Run <code>supabase/schema.sql</code> in Supabase SQL Editor.</li><li>Copy <code>.env.example</code> to <code>.env.local</code> and fill in the project URL and publishable/anon key.</li><li>Restart the app or redeploy it after adding the environment variables.</li></ol><div className="auth-info">Use only the publishable/anon key in the frontend. Never use the service_role key here.</div></div></div>
 }
 
 function AuthScreen() {
@@ -548,7 +550,7 @@ function SettingsPage({onExport, onImport, onReset}: any) {
     <div className="settings-card"><div className="settings-icon"><Upload/></div><div className="settings-copy"><h3>Restore a backup</h3><p>Restore a previously exported Sayed AI Team JSON backup to your cloud workspace.</p></div><button className="secondary-button" onClick={onImport}>Choose backup file</button></div>
     <div className="settings-card"><div className="settings-icon"><ShieldCheck/></div><div className="settings-copy"><h3>Security & permissions</h3><p>API keys and the GitHub token are stored encrypted on the server. A push happens only after a person approves it.</p></div><span className="read-only-tag">OWNER CONTROL</span></div>
     <div className="settings-card danger-zone"><div className="settings-icon"><Trash2/></div><div className="settings-copy"><h3>Reset cloud workspace</h3><p>Replace your saved cloud workspace with the starter project on every device. Export a backup first.</p></div><button className="danger-button" onClick={onReset}>Reset workspace</button></div>
-    <div className="version-line">Version 2.0</div>
+    <div className="version-line">Sayvonex · Version {APP_VERSION}</div>
   </>
 }
 function Modal({title, children, onClose}: any) { return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><div className="modal"><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={onClose}><X size={18}/></button></div>{children}</div></div> }

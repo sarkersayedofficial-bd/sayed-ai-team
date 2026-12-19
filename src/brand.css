@@ -1,0 +1,10 @@
+/* Sayvonex brand: logo swaps with the theme, theme toggle, version tag */
+.sv-logo { display: inline-flex; align-items: center; max-width: 100%; }
+.sv-logo img { height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+html[data-theme=dark] .sv-logo-light, html:not([data-theme]) .sv-logo-light { display: none; }
+html[data-theme=light] .sv-logo-dark { display: none; }
+.brand.brand-logo { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 6px 26px; }
+.brand-version { font-size: 10px; letter-spacing: .14em; opacity: .6; }
+.auth-logo { margin: 0 auto 14px; display: flex; justify-content: center; }
+.theme-toggle { display: grid; }
+html[data-theme=light] body { background: #f3f5fa; }

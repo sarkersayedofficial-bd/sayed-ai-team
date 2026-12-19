@@ -28,7 +28,7 @@ const agentOf = (c: Connection) => c.provider_id === 'openai' ? 'chatgpt' : c.pr
 const useConnections = (owner: string) => useRows<Connection>(() => supabase!.rpc('list_connections', { p_owner: owner }), [owner])
 
 export function useSettings(owner: string) {
-  const [settings, setSettings] = useState<Settings>({ workspace_name: 'Sayed AI Team', github_agents: [], github_login: null, telegram_bot: null, default_agent: null })
+  const [settings, setSettings] = useState<Settings>({ workspace_name: 'Sayvonex', github_agents: [], github_login: null, telegram_bot: null, default_agent: null })
   const load = async () => {
     const { data } = await supabase!.from('app_settings').select('*').eq('user_id', owner).maybeSingle()
     if (data) setSettings(data as Settings)
