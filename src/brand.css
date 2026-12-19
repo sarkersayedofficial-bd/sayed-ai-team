@@ -8,3 +8,28 @@ html[data-theme=light] .sv-logo-dark { display: none; }
 .auth-logo { margin: 0 auto 14px; display: flex; justify-content: center; }
 .theme-toggle { display: grid; }
 html[data-theme=light] body { background: #f3f5fa; }
+
+/* ---------- Math ---------- */
+.md-math-block { overflow-x: auto; margin: .5em 0 .8em; padding: 6px 0; }
+.md .katex { font-size: 1.05em; }
+.md-tex-raw { opacity: .8; }
+
+/* ---------- Mobile: menu names always visible, chat composer always on screen ---------- */
+.app-shell .sidebar .nav-item { width: 100% !important; height: 44px !important; justify-content: flex-start !important; flex: none !important; padding: 0 12px !important; font-size: 13px !important; }
+.app-shell .sidebar .nav-item span { display: inline !important; }
+.app-shell .sidebar .nav-item em { display: inline-block !important; }
+
+@media (max-width: 760px) {
+  .chat2 { display: flex !important; flex-direction: column; gap: 8px; min-height: 0 !important; }
+  .chat2-history { max-height: 132px !important; min-height: 0 !important; flex: none; }
+  .chat2-main { height: calc(100dvh - 235px) !important; min-height: 380px !important; }
+  .chat2-messages { min-height: 0 !important; flex: 1 1 auto; overflow-y: auto; padding: 14px 12px !important; }
+  .chat2-toolbar { min-height: 0 !important; padding: 9px 12px !important; flex: none; }
+  .chat2-toolbar-controls { flex-wrap: wrap; gap: 6px; }
+  .chat2-toolbar-controls select { max-width: 48vw; }
+  .chat2-composer { margin: 6px !important; padding: 8px !important; flex: none; }
+  .chat2-composer textarea { font-size: 16px !important; min-height: 40px !important; }
+  .chat2-composer-bottom small { display: none; }
+  .chat2-composer-bottom { justify-content: flex-end; }
+  .chat2-agent-shortcuts { flex: none; overflow-x: auto; flex-wrap: nowrap; }
+}

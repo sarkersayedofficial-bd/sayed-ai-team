@@ -15,6 +15,8 @@ const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** Markdown from the AI -> the small HTML subset Telegram accepts. */
 export function mdToTelegramHtml(md: string): string {
   const blocks: string[] = []
+  const pretty = (x: string) => x.replace(/\\text\{([^}]*)\}/g, '$1').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)').replace(/\\times/g, '×').replace(/\\cdot/g, '·').replace(/\\approx/g, '≈').replace(/\\pm/g, '±').replace(/\\(le|leq)\b/g, '≤').replace(/\\(ge|geq)\b/g, '≥').replace(/\\%/g, '%').replace(/\\[,;! ]/g, ' ').replace(/\\(left|right)/g, '').replace(/\\([a-zA-Z]+)/g, '$1').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim()
+  md = md.replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$|\\\((.+?)\\\)/g, (_m, a, b, c) => '`' + pretty(a ?? b ?? c) + '`')
   let t = md.replace(/```[\w+-]*\n?([\s\S]*?)```/g, (_m, code) => { blocks.push(`<pre><code>${esc(String(code).replace(/\n$/, ''))}</code></pre>`); return `\u0000${blocks.length - 1}\u0000` })
   const inline: string[] = []
   t = t.replace(/`([^`\n]+)`/g, (_m, c) => { inline.push(`<code>${esc(c)}</code>`); return `\u0001${inline.length - 1}\u0001` })
