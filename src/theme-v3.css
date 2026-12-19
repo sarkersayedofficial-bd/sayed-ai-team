@@ -6496,3 +6496,46 @@ select {
 }
 
 /* ===== END NAVIGATION SCROLL FIX ===== */
+/* ===== KEEP PROFILE & APPROVAL BELOW NAVIGATION ===== */
+
+.app-shell .sidebar {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-y: auto !important;
+}
+
+.app-shell .sidebar .nav-list {
+  position: relative !important;
+  flex: 0 0 auto !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.app-shell .sidebar .sidebar-bottom {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  margin-top: 16px !important;
+  padding: 12px 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+}
+
+.app-shell .sidebar .sidebar-bottom > * {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  flex-shrink: 0 !important;
+}
+
+.app-shell .sidebar .safe-card,
+.app-shell .sidebar .profile {
+  position: relative !important;
+  inset: auto !important;
+  margin: 0 !important;
+}
+
+/* ===== END FIX ===== */
