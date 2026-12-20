@@ -633,6 +633,24 @@ export function Automations({ owner, onToast }: { owner: string; onToast: Toast 
   </>
 }
 
+function BackupCard({ onToast }: { onToast: Toast }) {
+  type St = { github_connected: boolean; repo: string | null; last_ok_at: string | null; last_attempt_at: string | null; last_error: string | null; files: number; bytes: number }
+  const [st, setSt] = useState<St | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => api<St>('backup_status').then(setSt).catch(() => setSt(null))
+  useEffect(() => { void load() }, [])
+  if (!st) return null
+  const run = async () => { setBusy(true); try { const r = await api<{ repo: string; files: number }>('backup_run'); onToast(`Backup saved: ${r.files} encrypted files in ${r.repo}`); await load() } catch (e) { onToast((e as Error).message) } setBusy(false) }
+  return <div className="v2-card">
+    <b>Database backup</b>
+    <small>A daily encrypted copy of your data is saved to a private GitHub repository{st.repo ? ` (${st.repo})` : ' named sayvonex-backups'}. Files are encrypted with your APP_ENCRYPTION_KEY, so keep a copy of that key somewhere safe. Storage files are not included.</small>
+    {!st.github_connected && <small>Connect GitHub in Plugins first.</small>}
+    <small>{st.last_ok_at ? `Last backup: ${when(st.last_ok_at)} (${st.files} files)` : 'No backup yet.'}</small>
+    {st.last_error && <small className="auth-error">Last attempt failed: {st.last_error}</small>}
+    <button className="primary-button" disabled={busy || !st.github_connected} onClick={() => void run()}>{busy ? 'Backing up…' : 'Back up now'}</button>
+  </div>
+}
+
 export function WorkspaceSettings({ owner, hook, onToast }: { owner: string; hook: SettingsHook; onToast: Toast }) {
   const agents = useRows<{ id: string }>(() => supabase!.rpc('agent_list', { p_owner: owner }), [owner])
   const [name, setName] = useState<string | null>(null)
@@ -649,6 +667,7 @@ export function WorkspaceSettings({ owner, hook, onToast }: { owner: string; hoo
       {code && <small>Send this to the bot (or group): <code>/link {code}</code> — it works once. Send it from your own private chat first so you receive the approve buttons.</small>}
       <label className="field"><span>Default AI for Telegram</span><select value={hook.settings.default_agent ?? ''} onChange={e => void run(() => hook.save({ default_agent: e.target.value || null }), 'Saved')}><option value="">Auto</option>{agents.rows.map(a => <option key={a.id}>{a.id}</option>)}</select></label>
     </form>
+    <BackupCard onToast={onToast}/>
   </div>
 }
 

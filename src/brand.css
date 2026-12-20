@@ -300,3 +300,17 @@ form.v2-card .row { display: flex; align-items: center; gap: 10px; }
 /* Settings page cards stack evenly */
 .settings-card { min-width: 0; }
 @media (max-width: 760px) { .settings-card { flex-direction: column; align-items: flex-start; gap: 10px; } .settings-card .primary-button, .settings-card .secondary-button { width: 100%; } }
+
+/* ---------- Public home page ---------- */
+.auth-screen.landing { min-height: 100dvh; display: flex; flex-direction: column; padding: 18px clamp(16px, 4vw, 40px); }
+.landing-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.landing-top-actions { display: flex; align-items: center; gap: 10px; }
+.landing-main { flex: 1; display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center; padding: 40px 0; }
+.landing-main h1 { margin: 0; font-size: clamp(32px, 6vw, 60px); line-height: 1.08; letter-spacing: -.025em; max-width: 16ch; }
+.landing-main p { margin: 0; font-size: clamp(16px, 2.2vw, 20px); color: var(--muted, #8b93a7); max-width: 40ch; }
+.landing-badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(124,108,255,.5); background: rgba(124,108,255,.12); font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+.landing-badge i { width: 8px; height: 8px; border-radius: 50%; background: #8b7bff; animation: landing-pulse 1.8s ease-in-out infinite; }
+@keyframes landing-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .landing-badge i { animation: none; } }
+.landing-cta { margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; }
+.landing-foot { text-align: center; font-size: 12px; color: var(--muted, #8b93a7); }

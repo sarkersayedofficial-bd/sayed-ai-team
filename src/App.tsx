@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './supabase'
 import { APP_VERSION, Logo, ThemeToggle, useTheme } from './theme'
+import { Landing } from './Landing'
 import { AccessDashboard, SetPassword, signOutAndRecord, useLoginTracking, type Access, type Role } from './Access'
 import { Chat } from './v2/Chat'
 import { Plugins } from './v2/plugins'
@@ -58,6 +59,8 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [linkError, setLinkError] = useState('')
+  // The public home page shows unless the visitor is following a login, invitation or OAuth link.
+  const [showLogin, setShowLogin] = useState(() => window.location.search.length > 1 || window.location.hash.length > 1 || window.location.pathname !== '/')
 
   useEffect(() => {
     if (!supabase) { setCheckingSession(false); return }
@@ -81,6 +84,7 @@ export default function App() {
 
   if (checkingSession) return <div className="auth-loading">Loading your secure workspace…</div>
   if (!isSupabaseConfigured || !supabase) return <SetupRequired />
+  if (!session && !showLogin) return <Landing onSignIn={() => { window.history.pushState({}, '', '/?login'); setShowLogin(true) }}/>
   if (!session) return <><AuthScreen/>{linkError && <div className="toast toast-bad" role="alert"><AlertTriangle size={16}/><span>This link is invalid or has expired ({linkError}). Ask the owner to send a new invitation.</span></div>}</>
   return <Gate key={session.user.id} userId={session.user.id} email={session.user.email ?? ''} />
 }

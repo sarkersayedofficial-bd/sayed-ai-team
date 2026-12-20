@@ -8,6 +8,7 @@ import { decideApproval } from './approvals.ts'
 import { notify, tg, transcribeBytes, webhook } from './telegram.ts'
 import * as drive from './gdrive.ts'
 import * as cx from './connectors.ts'
+import { backupIfDue, backupStatus, runBackup } from './backup.ts'
 import { catalogEntry } from './catalog.ts'
 import { safeFileName } from './pure.ts'
 import { assignRole, listRoles, removeRole, saveRole } from './roles.ts'
@@ -49,6 +50,7 @@ async function runDue() {
         if (t.send_telegram && r) await notify(t.user_id, `⏰ ${t.title}\n\n${r.text}`)
       } catch (e) { await db.from('scheduled_tasks').update({ last_error: (e as Error).message }).eq('id', t.id) }
     }
+    await backupIfDue().catch(e => console.error('backup', (e as Error).message))
     await db.from('job_runs').update({ status: 'ok', finished_at: new Date().toISOString(), detail: { ran: count } }).eq('id', run.id)
   } catch (e) {
     await db.from('job_runs').update({ status: 'failed', finished_at: new Date().toISOString(), detail: { error: (e as Error).message } }).eq('id', run.id)
@@ -417,6 +419,14 @@ Deno.serve(async req => {
 
       // ----- Connectors (per-AI access to GitHub / Google Drive / Telegram) -----
       case 'connectors_overview': ownerOnly(); return reply(await cx.overview(owner))
+      case 'backup_status': ownerOnly(); return reply(await backupStatus(owner))
+      case 'backup_run': {
+        ownerOnly()
+        await rateLimit(`backup:${user.id}`, 3, 3600, 'backups')
+        const r = await runBackup(owner)
+        await audit(owner, actor, 'backup.completed', { category: 'security', details: { repo: r.repo, files: r.files } })
+        return reply(r)
+      }
       case 'connector_account_connect': {
         ownerOnly()
         await rateLimit(`cxconnect:${user.id}`, 10, 300, 'connection attempts')
